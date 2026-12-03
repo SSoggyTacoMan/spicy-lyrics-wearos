@@ -69,18 +69,30 @@ Spicy Lyrics Mobile is free and open source. If it's useful to you:
 
 ## The Wear OS app
 
+<p align="center">
+  <img src="docs/wear/lyrics.png" width="240" alt="Word-synced lyrics on a watch" />
+  &nbsp;&nbsp;
+  <img src="docs/wear/transport.png" width="240" alt="The transport on the watch" />
+</p>
+
 The watch app shows the same word-synced lyrics on a Galaxy Watch or Pixel Watch, with the
-transport on the wrist. It isn't standalone: the phone app finds the lyrics and sends them over
-the Wear OS connection, so Spotify stays on the phone and the watch never needs a key of its own.
+transport on the wrist. It follows the phone's player, so Spotify on the phone (including Spotify
+Connect) works; music played offline on the watch itself does not reach the phone. Bloom and
+Spring motion, the phone's Kawarp background run on the watch, a one-line focus mode and the
+phone's core display options are all there; the watch never needs a source key of its own.
 
 ```sh
 ./gradlew :app:assembleDebug :wear:assembleDebug
 ```
 
 Install both APKs (the phone's and `wear/build/outputs/apk/debug/wear-debug.apk`), grant the
-phone app notification access as usual, and open the watch app while something plays. Settings →
-Device → Watch on the phone turns the bridge off, and the watch has its own display settings
-behind the gear in the transport. [docs/wear.md](docs/wear.md) has the detail.
+phone app notification access as usual, and open the watch app while something plays. Both halves
+must be the same build: debug with debug, release with release. A watch app built locally is
+signed with the debug key, so it pairs with a local debug or release phone build, not with the
+GitHub-release APK. Settings → Device → Watch on the phone turns the bridge off, and the watch's
+own settings (text size, line width and spacing, one/three/five lines, Bloom or Spring, glow,
+romanization, background and timing) are behind the gear in the transport.
+[docs/wear.md](docs/wear.md) has the detail.
 
 ## Bugs, ideas and contributions
 

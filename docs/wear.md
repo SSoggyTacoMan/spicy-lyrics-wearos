@@ -1,13 +1,20 @@
 # The Wear OS app
 
+<p align="center">
+  <img src="wear/lyrics.png" width="260" alt="Word-synced lyrics on a Galaxy Watch" />
+  &nbsp;&nbsp;
+  <img src="wear/transport.png" width="260" alt="The transport, with the progress ring" />
+</p>
+
 `/wear` is the watch half of Spicy Lyrics: word-synced lyrics for whatever is playing on the
 phone, with the transport on the wrist. The phone does the looking up; the watch draws.
 
 - **Phone** (`:app`): `com.tx24.spicyplayer.wear.WearBridge` writes the song, its lyrics and the
   clock to the Wear OS Data Layer, and `WearCommandService` takes the watch's commands.
 - **Shared** (`:wearproto`): the wire format (`WearCodec`), its models, the watch's clock
-  (`WatchClock`, `ClockSync`) and the rows the watch scrolls (`WearTimeline`). Plain Kotlin, so
-  its tests run without an Android SDK.
+  (`WatchClock`, `ClockSync`), the rows the watch scrolls (`WearTimeline`) and how they animate
+  (`WearAnimator` and the phone's `BloomMotion`). Plain Kotlin, so its tests run without an
+  Android SDK.
 - **Watch** (`:wear`): `WatchRepository` reads the Data Layer, `LyricsCanvas` draws, and
   `WearSettings` keeps the watch's own display settings.
 
@@ -15,7 +22,7 @@ phone, with the transport on the wrist. The phone does the looking up; the watch
 
 | Path | Kind | What | When |
 |---|---|---|---|
-| `/spicy/track` | DataItem | the song, its cover and a still of the background | a new song, or a new cover |
+| `/spicy/track` | DataItem | the song, its cover, and the blurred cover the watch's background shader samples | a new song, or a new cover |
 | `/spicy/lyrics` | DataItem | the lines, word times included, and the credit | the lyrics arrive or change |
 | `/spicy/clock` | DataItem + Message | position, speed and playing | play, pause, seek, and while the watch is open |
 | `/spicy/cmd` | Message | play/pause, next, previous, seek, hello, bye, ping | from the watch |
@@ -31,41 +38,106 @@ position that disagrees by less than 400 ms is eased in over 350 ms rather than 
 with it is found); the phone's holder follows the player only while a lyric widget is placed or
 the watch app is open, and stops a minute after the watch's last heartbeat.
 
+**The session the phone follows.** `bestSession` prefers a live local player with a song, then a
+live remote one (Spotify Connect), and treats buffering and skipping as playing rather than
+falling back to a paused session. That keeps Spotify working while it changes device or starts a
+track. Music played **offline on the watch itself** is not a phone session, so the watch has
+nothing to follow until playback moves to the phone.
+
 ## Building and installing
 
+Both halves must come from the same variant: a debug watch app talks to a debug phone app, and a
+release watch app to a release phone app. Both builds share the application id
+(`com.tx24.spicyplayer.next`) and, locally, the debug keystore.
+
 ```sh
+# debug, for development
 ./gradlew :app:assembleDebug :wear:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb connect <watch ip>:<port>
-adb -s <watch> install -r wear/build/outputs/apk/debug/wear-debug.apk
+adb install -r wear/build/outputs/apk/debug/wear-debug.apk
+
+# release-like, for measuring: signed with the debug key locally
+./gradlew :app:assembleRelease :wear:assembleRelease
 ```
 
-The two APKs must share a package name (`com.tx24.spicyplayer.next`) and a signature, which the
-debug builds do through the shared debug keystore. Enable Wi-Fi debugging on the watch
-(Settings → Developer options → Wireless debugging) to install over the network.
+The GitHub-release phone APK is signed with the project's release key, not the debug key. A
+watch app built on your machine is signed with the debug key, so it cannot pair with that APK.
+For a real pair use both builds from this repository, both debug or both release; the Data Layer
+requires the same package **and** the same signature on both devices.
 
 The watch app is not standalone: it needs the phone app with notification access granted.
 
 ## The screen
 
-- The line being sung sits a little above the middle at the watch's own text size (14–19.5 sp
-  by screen width); the rest scale back to 84% and fade with distance.
-- Words fill as they're sung, with a soft leading edge; the word being sung lifts 3 dp and
-  settles. `Settings → Motion` turns this down (Lite) or off.
-- Breaks in the singing show three dots that fill in turn, as the phone draws them.
+- The line being sung sits a little above the middle (exactly the middle when only one line is
+  shown), at the watch's own text size. Its neighbours are one row each, smaller and dimmer, and
+  fade into the screen's rim rather than being cut off under the clock. `Settings → Lines on
+  screen` chooses the line alone, three lines or five; `Text size`, `Line width`, `Line spacing`
+  and `Alignment` shape it further.
+- Bloom, the default, uses the phone's `BloomMotion`: one soft edge runs along each row, words lift
+  as they start and held ones swell, and a finished line dims back after a moment. Spring is the
+  other renderer: each word fills through its own width, swells, lifts and throws a halo on
+  springs. `Settings → Motion → Style` switches; `Amount` (Full / Lite / Off) drops the halos or
+  all motion.
+- A long line is measured at full size and stepped down until it needs no more than two rows,
+  rather than becoming a page of text.
+- Breaks in the singing show three dots that fill in turn and close away before the next line.
 - The crown or a drag scrolls the lyrics; after four seconds they return to the song. While
   browsing, a tap on a line seeks there; any other tap opens the transport.
-- Page two is the song: cover, names, transport and the timeline.
+- The transport is a ring around the edge with the song's progress on it; dragging round the ring
+  seeks and shows a thumb and the target time. It grows out of the same view as the second page,
+  so the two cannot drift apart. Play, pause, next and previous are under the cover, with the
+  settings gear and a close button at the bottom.
 - Ambient (wrist down) shows the current line plain white on black.
 
-Settings are **on the watch** (the gear in the transport): text size, alignment, motion,
-background (the song's colours, the blurred cover, or black), romanization, translation,
-background vocals, keep screen on, tap to seek, a lyric delay, and the moving background.
+The background is the phone's Kawarp shader, run on the watch from the blurred cover the phone
+sends. It is the phone's AGSL (domain warp, vignette, saturation, dithering and the CSS grading)
+with the two finest noise fields dropped, which is what a watch's GPU can afford, and the warp
+clock slowed for a wrist. Watches without a GPU canvas (or a software
+emulator) get the blurred cover itself, drifting slowly; with no cover at all the song's colour is
+built into a few soft fields. `Settings → Background` offers Kawarp, the still cover, the song's
+colours and black, plus its dim and motion.
+
+The words are measured once per line, each word on its own and drawn once with its own fill. A
+word wholly sung or wholly unsung is one solid draw; only the word the soft edge is crossing uses
+a gradient shader, and only that word draws a halo. This is what keeps a nine-word line to about
+nine small draws rather than twenty-seven whole-line ones.
+
+## Settings
+
+Settings are **on the watch** (the gear in the transport, or a long press on the lyrics). Values
+are Compose state as well as preferences, so a change redraws the lyrics screen behind the
+settings screen immediately; they live in one `WearSettings` instance shared by both activities.
+
+- **Lyrics**: text size (Small to Giant), line width (Narrow / Normal / Wide), line spacing,
+  lines on screen (one / three / five), alignment.
+- **Motion**: Bloom or Spring, amount (Full / Lite / Off), glow, distance blur, fade sung lines,
+  break dots.
+- **Words**: romanization (off / under each line / replace the line), translation (off / under),
+  background vocals.
+- **Background**: Kawarp, still cover, song colours or black; dim; moving background.
+- **Timing**: lyric delay, tap a line to seek, keep the screen on, haptics.
+- **Phone**: connection state, ask the phone again, reset the settings.
+
+## Which build talks to which
+
+The Data Layer only carries data between apps with the **same package name and signature** on
+both devices. A debug watch build (`com.tx24.spicyplayer.next.debug`) therefore only talks to a
+debug phone build, and a release watch build to a release phone build. A phone app built before
+the watch existed has no bridge and advertises no capability, so the watch says "No phone yet"
+however long it waits. Install both halves from the same source and variant.
 
 ## Debugging
 
 `adb shell am start -a com.tx24.spicyplayer.wear.DEMO -n com.tx24.spicyplayer.next.debug/com.tx24.spicyplayer.wear.WearActivity`
-opens a made-up song (`Demo.kt`) in debug builds, for looking at the screen with no phone.
+opens a made-up song (`Demo.kt`) in debug and profile builds, for looking at the screen with no
+phone. The demo also supplies a cover, so the background shader has something to warp.
+
+`:wear:assembleProfile` is the release code with the demo song enabled and the debug key, which
+is how to measure the renderer without a phone. On the `wear6` emulator (454×454, host GPU) it
+runs at about 60 fps with low single-digit jank; the debug build is about 55–60 fps. The
+emulator's software renderer cannot run a `RuntimeShader`, so it takes the blurred-still fallback
+and is not a guide to a real watch's GPU.
 
 Debug builds send nothing to analytics, and the bridge logs under `SpicyWear`.
 
@@ -73,5 +145,8 @@ Debug builds send nothing to analytics, and the bridge logs under `SpicyWear`.
 
 - The live tile and the watch-face complication read what the phone last sent and refresh on
   their own schedule (a tile cannot animate per word).
+- Standalone playback on the watch (Spotify offline, for example) has no phone media session to
+  follow.
+- The Kawarp fallback on pre-Android-13 watches is a drifting still, not the warp.
 - Ongoing-activity integration, so the app returns with a tap on the watch face.
 - Publishing to the Play Store needs the release keystore and a store listing.

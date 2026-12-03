@@ -64,11 +64,17 @@ The data flows through five layers. `docs/architecture.md` has the detail for ea
 5. **Rendering**: `lyrics/spicy/canvas/`, the word-synced renderer. Backgrounds are in `kawarp/` and `ui/background/`.
 
 The watch app adds three modules: `:wearproto` (plain Kotlin: the Data Layer's wire format, the
-watch's clock and the rows it scrolls, tested with `:wearproto:test`), `:wear` (the Wear OS app)
-and `app/.../wear/` on the phone (`WearBridge` writes the song, its lyrics and the clock to the
-Data Layer; `WearCommandService` takes the watch's commands). `NowPlayingHolder` feeds it through
-`WatchFeed` whenever a lyric widget is placed or the watch app is open. `docs/wear.md` has the
-detail; the watch has a debug-only demo song (`am start -a com.tx24.spicyplayer.wear.DEMO`).
+watch's clock, the rows it scrolls and how they animate, including the phone's `BloomMotion`,
+tested with `:wearproto:test`), `:wear` (the Wear OS app) and `app/.../wear/` on the phone
+(`WearBridge` writes the song, its lyrics, the clock and the blurred cover to the Data Layer;
+`WearCommandService` takes the watch's commands). `NowPlayingHolder` feeds it through `WatchFeed`
+whenever a lyric widget is placed or the watch app is open. The watch renders Bloom or Spring,
+runs the phone's Kawarp shader on the blurred cover, and keeps its settings in one observable
+`WearSettings` instance so changes apply without reopening the screen. `docs/wear.md` has the
+detail; the watch has a demo song in debug and profile builds
+(`am start -a com.tx24.spicyplayer.wear.DEMO`). A debug watch app only pairs with a debug phone
+app, and a locally built watch app is signed with the debug key: install both halves from the
+same variant.
 
 The UI is split across these places:
 - `MainActivity.kt` is the lyrics screen (class `LyricsActivity`; the name `MainActivity` is the default launcher alias, so pinned icons survive the icon choice).
