@@ -1,5 +1,6 @@
 package com.tx24.spicyplayer.wear.ui.lyrics
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -8,106 +9,167 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
+import com.tx24.spicyplayer.wear.anim.AnimLine
+import com.tx24.spicyplayer.wear.anim.AnimSpan
+import com.tx24.spicyplayer.wear.anim.AnimWordGeometry
 import com.tx24.spicyplayer.wear.proto.WearLine
 import com.tx24.spicyplayer.wear.proto.WearTimeline
 import com.tx24.spicyplayer.wear.proto.WearWord
+import com.tx24.spicyplayer.wear.settings.Alignment
+import com.tx24.spicyplayer.wear.settings.LineSpacing
+import com.tx24.spicyplayer.wear.settings.RomanizationMode
+import com.tx24.spicyplayer.wear.settings.TranslationMode
 import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
 
 /**
  * The lyrics as the watch draws them: every line measured once for the size and width it's drawn
- * at, with its words' places in the string and their times.
+ * at, with each word's own layout so it can fill, swell and lift without redrawing the whole line
+ * three times.
  *
- * A line is measured twice, in the unsung and the sung colour, so the sweep can clip either; both
- * layouts share a width, so a rectangle of one applies to the other.
+ * [rows] is what the screen scrolls through; [animRows] is the same lyrics flattened into one line
+ * per drawn line, so a background line moves on its own while it's sung over its lead.
  */
 internal class LyricsLayout(
     val timeline: WearTimeline,
     private val measurer: TextMeasurer,
     private val widthPx: Int,
     fontSize: TextUnit,
-    romanization: Boolean,
-    translations: Boolean,
+    romanization: RomanizationMode,
+    translation: TranslationMode,
     backgroundVocals: Boolean,
-    leftAligned: Boolean,
-    private val density: androidx.compose.ui.unit.Density,
+    private val alignment: Alignment,
+    private val density: Density,
+    lineSpacing: LineSpacing,
+    private val interludeDots: Boolean,
 ) {
     sealed interface Row {
         val index: Int
         val heightPx: Float
         val startMs: Long
+        /** The room after this row, before the next: not part of the text being centred. */
+        val gapPx: Float
     }
 
-    /** A line of sung text: its two drawn colours, its words and what goes under it. */
+    /** A word's slice of its line: where its letters sit, and its place in the line it came from. */
+    class Word(
+        /** Its place among the line's words, which is how the animator knows its pose. */
+        val sourceIndex: Int,
+        /** The box the word's letters cover in the line's layout. */
+        val box: Rect,
+        /** The word measured on its own, so it can be drawn once with its own fill. */
+        val layout: TextLayoutResult,
+        /** Where the word starts in the line's text, for the wrapped row it sits on. */
+        val startOffset: Int,
+    )
+
+    /** A line of sung text: its drawn text, its words and what hangs under it. */
     class Line(
-        val dim: TextLayoutResult,
         val lit: TextLayoutResult,
+        /** The same line squeezed to one row, for the dim lines around the song. */
+        val compact: TextLayoutResult,
         val words: List<Word>,
         override val startMs: Long,
         val endMs: Long,
         val opposite: Boolean,
         val lineTimed: Boolean,
+        val background: Boolean,
         val under: List<TextLayoutResult>,
         val fontSizePx: Float,
-        val lift: Boolean,
+        /** Where this line's pose sits in [animRows]. */
+        val stateIndex: Int,
     ) : Row {
         override val index: Int = 0
+        override val gapPx: Float = 0f
         override val heightPx: Float
             get() = lit.size.height.toFloat() + under.sumOf { it.size.height.toDouble() }.toFloat() + UNDER_GAP_PX
     }
 
-    class Vocal(override val startMs: Long, val lead: Line, val background: List<Line>, rowIndex: Int) : Row {
+    class Vocal(override val startMs: Long, val lead: Line, val background: List<Line>, rowIndex: Int, override val gapPx: Float) : Row {
         override val index: Int = rowIndex
-        override val heightPx: Float = lead.heightPx + background.sumOf { it.heightPx.toDouble() }.toFloat()
+        override val heightPx: Float = lead.heightPx + background.sumOf { it.heightPx.toDouble() }.toFloat() + gapPx
     }
 
-    class Break(override val startMs: Long, override val index: Int, val dots: List<Dot>, dotSizePx: Float) : Row {
-        override val heightPx: Float = dotSizePx * 2.2f
+    /** A break in the singing, drawn as three dots that fill in turn and close again. */
+    class Break(override val startMs: Long, override val index: Int, dotHeightPx: Float, val stateIndex: Int, override val gapPx: Float) : Row {
+        override val heightPx: Float = dotHeightPx * 2.2f + gapPx
     }
-
-    /** A word's slice of its line: the characters it covers, and when it's sung. */
-    class Word(val first: Int, val end: Int, val startMs: Long, val endMs: Long) {
-        fun progressAt(positionMs: Long): Float = when {
-            positionMs <= startMs -> 0f
-            positionMs >= endMs -> 1f
-            else -> (positionMs - startMs).toFloat() / (endMs - startMs).coerceAtLeast(1L)
-        }
-    }
-
-    class Dot(val startMs: Long, val endMs: Long)
 
     val rows: List<Row>
+    /** The same lyrics as the animator sees them. */
+    val animRows: List<AnimLine>
     /** Every row's top, in order. */
     val tops: FloatArray
+    /** The size a line's text is drawn at, before a long line steps itself down. */
+    val fontPx: Float
 
     init {
-        val textAlign = if (leftAligned) TextAlign.Start else TextAlign.Center
-        val lead = TextStyle(fontSize = fontSize, fontFamily = LyricsFont, fontWeight = FontWeight.Bold, textAlign = textAlign)
+        val textAlign = when (alignment) {
+            Alignment.Start -> TextAlign.Start
+            Alignment.Center -> TextAlign.Center
+            Alignment.End -> TextAlign.End
+        }
+        val lead = TextStyle(
+            fontSize = fontSize,
+            fontFamily = LyricsFont,
+            fontWeight = FontWeight.Bold,
+            textAlign = textAlign,
+            lineHeight = fontSize * LINE_HEIGHT,
+        )
+        fontPx = with(density) { fontSize.toPx() }
         val backing = lead.copy(fontSize = fontSize * BACKGROUND_SCALE, fontWeight = FontWeight.SemiBold)
-        val under = TextStyle(fontSize = fontSize * UNDER_SCALE, fontFamily = LyricsFont, fontWeight = FontWeight.Medium, textAlign = textAlign)
+        val under = TextStyle(
+            fontSize = fontSize * UNDER_SCALE,
+            fontFamily = LyricsFont,
+            fontWeight = FontWeight.Medium,
+            textAlign = textAlign,
+            lineHeight = fontSize * UNDER_SCALE * LINE_HEIGHT,
+        )
         val constraints = Constraints(maxWidth = widthPx)
         val dotStyle = TextStyle(fontSize = fontSize * DOT_SCALE)
-        val dotSize = measurer.measure(AnnotatedString("•"), dotStyle).size.height.toFloat()
+        val dotHeight = measurer.measure(AnnotatedString("•"), dotStyle).size.height.toFloat()
+        // Room under every line, so the words don't sit on top of each other on a small screen.
+        val rowGap = fontPx * ROW_GAP_EM * lineSpacing.scale
 
         val built = ArrayList<Row>()
+        val anim = ArrayList<AnimLine>()
         for (row in timeline.rows) {
             when (row) {
-                is WearTimeline.Break -> built += Break(row.startMs, built.size, row.dots.map { Dot(it.first, it.second) }, dotSize)
+                is WearTimeline.Break -> {
+                    if (!interludeDots) continue
+                    val index = built.size
+                    anim += AnimLine(
+                        row = index,
+                        startMs = row.startMs,
+                        endMs = row.endMs,
+                        dots = row.dots.map { AnimSpan(it.first, it.second) },
+                    )
+                    built += Break(row.startMs, index, dotHeight, anim.size - 1, rowGap)
+                }
                 is WearTimeline.Vocal -> {
-                    val first = line(row.lead, lead, under, constraints, romanization, translations, rowIndex = built.size, lift = true)
+                    val index = built.size
+                    val first = line(row.lead, lead, under, constraints, romanization, translation, anim.size) ?: continue
+                    // The lead stays the active line while its background vocals are still being
+                    // sung, even if its own words have finished.
+                    val groupEnd = maxOf(row.lead.endMs, row.background.maxOfOrNull { it.endMs } ?: 0L)
+                    anim += animLineOf(index, row.lead, first, groupEnd)
                     val vocals = if (backgroundVocals) {
-                        row.background.mapNotNull {
-                            line(it, backing, under, constraints, romanization, translations, rowIndex = built.size, lift = false)
+                        row.background.mapNotNull { background ->
+                            val painted = line(background, backing, under, constraints, romanization, translation, anim.size)
+                                ?: return@mapNotNull null
+                            anim += animLineOf(index, background, painted)
+                            painted
                         }
                     } else emptyList()
-                    if (first == null) continue
-                    built += Vocal(row.startMs, first, vocals, built.size)
+                    built += Vocal(row.startMs, first, vocals, index, rowGap)
                 }
             }
         }
         rows = built
+        animRows = anim
         tops = FloatArray(rows.size)
         var y = 0f
         for (row in rows) {
@@ -116,73 +178,134 @@ internal class LyricsLayout(
         }
     }
 
-    /** The drawn row for [timeline]'s row at [positionMs], or -1 before the first and with no timing. */
+    /**
+     * The drawn row for [positionMs]: the song's own row, or the nearest one that is drawn. A break
+     * with its dots turned off is skipped rather than leaving the screen on the line before it,
+     * and a long instrumental still puts the next line in view.
+     */
     fun active(positionMs: Long): Int {
-        val source = timeline.activeIndex(positionMs).takeIf { it >= 0 } ?: return -1
-        val start = timeline.rows[source].startMs
-        return rows.indexOfFirst { it.startMs == start }
+        if (rows.isEmpty()) return -1
+        val source = timeline.activeIndex(positionMs)
+        if (source < 0) return if (positionMs < rows.first().startMs) -1 else 0
+        val start = timeline.rows.getOrNull(source)?.startMs ?: return -1
+        val exact = rows.indexOfFirst { it.startMs == start }
+        if (exact >= 0) return exact
+        return rows.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
     }
+
+    private fun animLineOf(row: Int, line: WearLine, painted: Line, endMs: Long = line.endMs): AnimLine = AnimLine(
+        row = row,
+        startMs = line.startMs,
+        endMs = endMs,
+        words = line.words.map { AnimSpan(it.startMs, it.endMs) },
+        lineTimed = line.lineTimed,
+        background = line.background,
+        geometry = painted.words.mapIndexed { index, word ->
+            val wordRow = painted.lit.getLineForOffset(word.startOffset)
+            val previousRow = painted.words.getOrNull(index - 1)?.let { painted.lit.getLineForOffset(it.startOffset) }
+            val nextRow = painted.words.getOrNull(index + 1)?.let { painted.lit.getLineForOffset(it.startOffset) }
+            AnimWordGeometry(
+                x = word.box.left,
+                width = word.box.width,
+                row = wordRow,
+                rowStart = previousRow == null || previousRow != wordRow,
+                rowEnd = nextRow == null || nextRow != wordRow,
+                letters = word.layout.layoutInput.text.text.count { it.isLetterOrDigit() },
+            )
+        },
+    )
 
     private fun line(
         line: WearLine,
         baseStyle: TextStyle,
         underStyle: TextStyle,
         constraints: Constraints,
-        romanization: Boolean,
-        translation: Boolean,
-        rowIndex: Int,
-        lift: Boolean,
+        romanization: RomanizationMode,
+        translation: TranslationMode,
+        stateIndex: Int,
     ): Line? {
-        // A long line reads better a size down than wrapped over three rows on a watch.
-        val characters = line.words.sumOf { it.text.length + 1 }
-        val style = when {
-            !line.background && characters > LONG_LINE -> baseStyle.copy(fontSize = baseStyle.fontSize * 0.86f)
-            !line.background && characters > MEDIUM_LINE -> baseStyle.copy(fontSize = baseStyle.fontSize * 0.92f)
-            else -> baseStyle
-        }
-        val words = ArrayList<Word>()
+        val spans = ArrayList<Pair<Int, Pair<Int, Int>>>()
         var last: Char? = null
+        val replaceWithRomanized = romanization == RomanizationMode.Replace
         val text = buildAnnotatedString {
-            for (word in line.words) {
-                val part = word.text.ifEmpty { word.romanized.orEmpty() }
-                if (part.isEmpty()) continue
+            line.words.forEachIndexed { index, word ->
+                val part = when {
+                    replaceWithRomanized -> word.romanized?.takeIf { it.isNotBlank() } ?: word.text
+                    else -> word.text.ifEmpty { word.romanized.orEmpty() }
+                }
+                if (part.isEmpty()) return@forEachIndexed
                 if (length > 0 && !word.attached && last?.isWhitespace() != true && !part.first().isWhitespace()) append(' ')
                 val first = length
                 append(part)
                 last = part.last()
-                words += Word(first, length, word.startMs, word.endMs)
+                spans += index to (first to length)
             }
         }
         if (text.isEmpty()) return null
-        val dim = measurer.measure(text, style.copy(color = UNSUNG), constraints = constraints)
-        val lit = measurer.measure(text, style.copy(color = Color.White), constraints = constraints)
+        // A long line reads better a size down than wrapped over three rows on a watch: it's
+        // measured at full size and stepped down until it needs no more than [MAX_ROWS] rows.
+        var factor = 1f
+        var style = baseStyle
+        var lit = measurer.measure(text, style.copy(color = Color.White), constraints = constraints)
+        var steps = 0
+        while (lit.lineCount > MAX_ROWS && steps < SHRINK_STEPS) {
+            steps++
+            factor *= SHRINK
+            style = baseStyle.copy(fontSize = baseStyle.fontSize * factor, lineHeight = baseStyle.lineHeight * factor)
+            lit = measurer.measure(text, style.copy(color = Color.White), constraints = constraints)
+        }
+        val shrunk = underStyle.copy(
+            fontSize = underStyle.fontSize * factor,
+            lineHeight = underStyle.lineHeight * factor,
+        )
+        // The lines around the song are one row: a whole wrapped line each either side is a page.
+        val compact = measurer.measure(
+            text,
+            style.copy(color = Color.White),
+            constraints = constraints,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
+        )
+        val words = spans.mapNotNull { (index, range) ->
+            val box = boxOf(lit, range.first, range.second) ?: return@mapNotNull null
+            val part = text.text.substring(range.first, range.second)
+            Word(
+                sourceIndex = index,
+                box = box,
+                layout = measurer.measure(AnnotatedString(part), style.copy(color = Color.White)),
+                startOffset = range.first,
+            )
+        }
         val below = ArrayList<TextLayoutResult>()
-        if (romanization && line.words.any { !it.romanized.isNullOrBlank() }) {
+        if (romanization == RomanizationMode.Under && line.words.any { !it.romanized.isNullOrBlank() }) {
             below += measurer.measure(
                 AnnotatedString(romanized(line.words)),
-                underStyle.copy(color = Color.White.copy(alpha = 0.5f)),
+                shrunk.copy(color = Color.White.copy(alpha = UNDER_ROMANIZATION_ALPHA)),
                 constraints = constraints,
             )
         }
         val translated = line.translation
-        if (translation && !translated.isNullOrBlank()) {
-            below += measurer.measure(AnnotatedString(translated), underStyle.copy(color = Color.White.copy(alpha = 0.45f)), constraints = constraints)
+        if (translation == TranslationMode.Under && !translated.isNullOrBlank()) {
+            below += measurer.measure(
+                AnnotatedString(translated),
+                shrunk.copy(color = Color.White.copy(alpha = UNDER_TRANSLATION_ALPHA)),
+                constraints = constraints,
+            )
         }
         return Line(
-            dim = dim,
             lit = lit,
+            compact = compact,
             words = words,
             startMs = line.startMs,
             endMs = line.endMs,
             opposite = line.opposite,
             lineTimed = line.lineTimed,
+            background = line.background,
             under = below,
-            fontSizePx = fontSizePx(style),
-            lift = lift,
+            fontSizePx = with(density) { style.fontSize.toPx() },
+            stateIndex = stateIndex,
         )
     }
-
-    private fun fontSizePx(style: TextStyle): Float = with(density) { style.fontSize.toPx() }
 
     /** The words as they read, romanized where the source had it. */
     private fun romanized(words: List<WearWord>): String = buildString {
@@ -199,9 +322,40 @@ internal class LyricsLayout(
         const val UNDER_SCALE = 0.58f
         const val DOT_SCALE = 0.62f
         const val UNDER_GAP_PX = 6f
-        /** Past this many characters a line is drawn a size down, so it wraps to two rows. */
-        const val MEDIUM_LINE = 28
-        const val LONG_LINE = 40
-        val UNSUNG = Color(0xFF9C9DA3)
+        /** How tall a wrapped text row is, as a share of the text size: tighter than the font's own. */
+        const val LINE_HEIGHT = 1.12f
+        /** Room under a line, as a share of the text size, before the next one. */
+        const val ROW_GAP_EM = 0.8f
+        /** Rows a line may wrap to before it's drawn a size down. */
+        const val MAX_ROWS = 2
+        /** Each step down for a line too long for [MAX_ROWS], and how many steps there are. */
+        const val SHRINK = 0.9f
+        const val SHRINK_STEPS = 4
+        private const val UNDER_ROMANIZATION_ALPHA = 0.5f
+        private const val UNDER_TRANSLATION_ALPHA = 0.45f
+
+        /** The box [first, end) covers, across the rows it wraps over. */
+        private fun boxOf(layout: TextLayoutResult, first: Int, end: Int): Rect? {
+            if (end <= first) return null
+            val length = layout.layoutInput.text.length
+            if (length == 0) return null
+            var top = Float.MAX_VALUE
+            var bottom = -Float.MAX_VALUE
+            var left = Float.MAX_VALUE
+            var right = -Float.MAX_VALUE
+            val startLine = layout.getLineForOffset(first.coerceIn(0, length - 1))
+            val endLine = layout.getLineForOffset((end - 1).coerceIn(0, length - 1))
+            for (row in startLine..endLine) {
+                val from = maxOf(first, layout.getLineStart(row))
+                val to = minOf(end, layout.getLineEnd(row))
+                if (to <= from) continue
+                top = minOf(top, layout.getLineTop(row))
+                bottom = maxOf(bottom, layout.getLineBottom(row))
+                left = minOf(left, if (row == startLine) layout.getBoundingBox(from).left else layout.getLineLeft(row))
+                right = maxOf(right, if (row == endLine) layout.getBoundingBox(to - 1).right else layout.getLineRight(row))
+            }
+            if (right <= left || bottom <= top) return null
+            return Rect(left, top, right, bottom)
+        }
     }
 }
