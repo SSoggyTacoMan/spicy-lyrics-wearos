@@ -85,9 +85,10 @@ The watch app is not standalone: it needs the phone app with notification access
 - The crown or a drag scrolls the lyrics; after four seconds they return to the song. While
   browsing, a tap on a line seeks there; any other tap opens the transport.
 - The transport is a ring around the edge with the song's progress on it; dragging round the ring
-  seeks and shows a thumb and the target time. It grows out of the same view as the second page,
-  so the two cannot drift apart. Play, pause, next and previous are under the cover, with the
-  settings gear and a close button at the bottom.
+  seeks and shows a thumb and the target time. Only a touch that starts on the ring scrubs, so
+  the buttons and the pages behind keep their own taps. Inside it: the song's name, one meta line
+  (artist and time), and previous / play / next. A tap closes it, a long press opens the settings
+  — the same long press the lyrics take.
 - Ambient (wrist down) shows the current line plain white on black.
 
 The background is the phone's Kawarp shader, run on the watch from the blurred cover the phone
@@ -102,6 +103,12 @@ The words are measured once per line, each word on its own and drawn once with i
 word wholly sung or wholly unsung is one solid draw; only the word the soft edge is crossing uses
 a gradient shader, and only that word draws a halo. This is what keeps a nine-word line to about
 nine small draws rather than twenty-seven whole-line ones.
+
+**What keeps it smooth.** The background shader redraws at 30 fps, not 60: the warp is slow enough
+that it looks the same and leaves the frame budget to the words. A paused, settled screen stops
+drawing altogether and only checks the position a few times a second. And if frames keep taking
+longer than a frame's worth (over 21 ms for forty-five in a row), the halos switch themselves off
+until the watch catches up — the lyrics stay, the glow goes.
 
 ## Settings
 
