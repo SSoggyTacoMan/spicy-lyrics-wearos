@@ -119,6 +119,7 @@ internal object NowPlayingHolder {
     private var notice: String? = WAITING
     private var art: Bitmap? = null
     private var backdrop: Bitmap? = null
+    private var watchBackdrop: Bitmap? = null
     private var cover: Bitmap? = null
     private var colors: CoverColors? = null
     /** Whether any placed widget shows romanization, and any the progress bar ([LyricsWidget.wants]). */
@@ -364,8 +365,13 @@ internal object NowPlayingHolder {
 
     fun playPause() {
         val session = controller ?: return
-        if (session.playbackState?.state == PlaybackState.STATE_PLAYING) session.transportControls.pause()
-        else session.transportControls.play()
+        val state = session.playbackState?.state
+        // Buffering and skipping are still the song playing: the button should pause it.
+        if (state == PlaybackState.STATE_PLAYING || state in com.tx24.spicyplayer.playback.IN_BETWEEN_STATES) {
+            session.transportControls.pause()
+        } else {
+            session.transportControls.play()
+        }
     }
 
     fun skipPrevious() {
@@ -613,6 +619,7 @@ internal object NowPlayingHolder {
         if (picture === art || (picture != null && art?.let { runCatching { picture.sameAs(it) }.getOrDefault(false) } == true)) return false
         art = picture
         backdrop = null
+        watchBackdrop = null
         cover = null
         colors = null
         if (picture != null) runCatching { readCover(picture) }
@@ -628,6 +635,7 @@ internal object NowPlayingHolder {
         small.getPixels(pixels, 0, SAMPLE_PX, 0, 0, SAMPLE_PX, SAMPLE_PX)
         colors = CoverColors.of(pixels)
         backdrop = runCatching { KawarpSnapshot.render(readable) }.getOrNull()
+        watchBackdrop = runCatching { KawarpSnapshot.watchTexture(readable) }.getOrNull()
         val thumb = Bitmap.createBitmap(COVER_PX, COVER_PX, Bitmap.Config.ARGB_8888)
         Canvas(thumb).apply {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -667,6 +675,7 @@ internal object NowPlayingHolder {
                     playerName = label.ifEmpty { session?.packageName.orEmpty() },
                     cover = art,
                     backdrop = backdrop ?: cover,
+                    watchBackdrop = watchBackdrop,
                     colors = colors?.let { listOf(it.minContrast, it.highContrast, it.higherContrast) }.orEmpty(),
                 ),
             )

@@ -75,6 +75,7 @@ internal object WearBridge : WatchFeed {
     private var track: WearTrack? = null
     private var cover: Bitmap? = null
     private var backdrop: Bitmap? = null
+    private var watchBackdrop: Bitmap? = null
     /** The last lyrics written, and the song they were for. */
     private var sentLyrics: Pair<String, WearLyrics>? = null
     private var clockSeq = 0L
@@ -150,6 +151,7 @@ internal object WearBridge : WatchFeed {
         track = null
         cover = null
         backdrop = null
+        watchBackdrop = null
         sentLyrics = null
         lastClockKey = null
         lastClockPositionMs = Long.MIN_VALUE
@@ -222,6 +224,7 @@ internal object WearBridge : WatchFeed {
         this.track = next
         cover = track.cover
         backdrop = track.backdrop
+        watchBackdrop = track.watchBackdrop
         if (sameSong && !coverChanged) return
         sentLyrics = null
         lastClockKey = null
@@ -271,7 +274,8 @@ internal object WearBridge : WatchFeed {
         val track = track ?: return
         val bytes = WearCodec.encodeTrack(track)
         val coverBytes = cover?.let { jpeg(it, COVER_PX) }
-        val backdropBytes = backdrop?.let { jpeg(it, BACKDROP_PX) }
+        // The watch warps the blurred texture itself; older phones only sent the finished still.
+        val backdropBytes = (watchBackdrop ?: backdrop)?.let { jpeg(it, BACKDROP_PX) }
         sendData(WearPaths.TRACK) { map ->
             map.putByteArray(WearPaths.KEY_PAYLOAD, bytes)
             if (coverBytes != null) map.putAsset(WearPaths.KEY_COVER, Asset.createFromBytes(coverBytes))

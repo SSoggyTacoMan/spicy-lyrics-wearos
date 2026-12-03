@@ -36,6 +36,8 @@ internal data class WatchTrack(
     val playerName: String,
     val cover: Bitmap?,
     val backdrop: Bitmap?,
+    /** The blurred cover alone, for the watch's own Kawarp shader. */
+    val watchBackdrop: Bitmap? = null,
     /** Three shades of the cover's main colour, darkest last. */
     val colors: List<Int>,
 )

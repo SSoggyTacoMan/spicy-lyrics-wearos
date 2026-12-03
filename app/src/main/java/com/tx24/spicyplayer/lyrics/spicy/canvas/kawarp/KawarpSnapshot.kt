@@ -29,6 +29,29 @@ internal object KawarpSnapshot {
     /** The cover is shrunk to this before blurring; the blur works at 128px anyway. */
     private const val SOURCE_PX = 256
 
+
+    /**
+     * The blurred cover alone, at [KawarpBlurCore.BLUR_SIZE], for a device that runs the warp
+     * itself: the watch takes this and feeds it to the same shader the phone uses. No grading and
+     * no warp here, so the shader brings the colour and the motion.
+     */
+    fun watchTexture(cover: Bitmap): Bitmap {
+        val source = Bitmap.createScaledBitmap(cover, SOURCE_PX, SOURCE_PX, true)
+        val (floats, w, h) = bitmapToFloats(source)
+        val blurred = KawarpBlurCore.process(
+            floats, w, h,
+            blurPasses = SPICY_OPTIONS.blurPasses,
+            tintColor = SPICY_OPTIONS.tintColor,
+            tintIntensity = 0f,
+        )
+        val n = KawarpBlurCore.BLUR_SIZE
+        val pixels = IntArray(n * n) { i ->
+            fun channel(c: Int) = (blurred[i * 4 + c].coerceIn(0f, 1f) * 255f).toInt()
+            (255 shl 24) or (channel(0) shl 16) or (channel(1) shl 8) or channel(2)
+        }
+        return Bitmap.createBitmap(pixels, n, n, Bitmap.Config.ARGB_8888)
+    }
+
     fun render(cover: Bitmap): Bitmap {
         val source = Bitmap.createScaledBitmap(cover, SOURCE_PX, SOURCE_PX, true)
         val (floats, w, h) = bitmapToFloats(source)
