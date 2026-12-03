@@ -40,8 +40,8 @@ class WearActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val repo = WatchRepository.of(this)
         repository = repo
-        val settings = WearSettings(this)
-        repo.romanizationWanted = settings.romanization
+        val settings = WearSettings.of(this)
+        repo.romanizationWanted = settings.romanizationMode != com.tx24.spicyplayer.wear.settings.RomanizationMode.Off
         repo.start()
         // Debug builds: `adb shell am start -a com.tx24.spicyplayer.wear.DEMO` shows a made-up song.
         if (intent?.action == ACTION_DEMO) repo.startDemo()
@@ -72,6 +72,11 @@ class WearActivity : ComponentActivity() {
 
         setContent {
             val state by repo.state.collectAsStateWithLifecycle()
+            // A change in Settings may need the phone to look the lyrics up again with romanization.
+            LaunchedEffect(settings.romanizationMode) {
+                repo.romanizationWanted = settings.romanizationMode != com.tx24.spicyplayer.wear.settings.RomanizationMode.Off
+                repo.askForState()
+            }
             val isAmbient by ambient.collectAsStateWithLifecycle()
             val accent = songAccent(state.track?.colors.orEmpty())
             SpicyWearTheme(accent) {
@@ -96,6 +101,13 @@ class WearActivity : ComponentActivity() {
         super.onStart()
         repository?.start()
         repository?.askForState()
+    }
+
+    /** The demo song can be asked for again while the screen is already up (debug builds only). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_DEMO) repository?.startDemo()
     }
 
     override fun onStop() {

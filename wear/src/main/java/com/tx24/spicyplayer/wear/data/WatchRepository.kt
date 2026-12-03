@@ -90,7 +90,11 @@ internal class WatchRepository private constructor(private val context: Context)
         val lyrics = Demo.lyrics(track)
         val clock = Demo.clock(track, demoOriginMs, demoOriginMs)
         this.clock.update(clock, 0L, demoOriginMs)
-        _state.value = State(track = track, lyrics = lyrics, clock = clock, connected = true, phoneKnown = true)
+        _state.value = State(
+            track = track, lyrics = lyrics, clock = clock,
+            cover = Demo.cover, backdrop = Demo.backdrop,
+            connected = true, phoneKnown = true,
+        )
     }
 
     /** Moves the demo song on, once every few hundred milliseconds is enough. */
@@ -107,7 +111,8 @@ internal class WatchRepository private constructor(private val context: Context)
     fun start() {
         if (listening) return
         listening = true
-        readCached()
+        // The demo song isn't in the cache: coming back from Settings must not wipe it.
+        if (!demo) readCached()
         runCatching {
             val listener = DataClient.OnDataChangedListener { events -> onData(events) }
             dataListener = listener

@@ -1,5 +1,13 @@
 package com.tx24.spicyplayer.wear.data
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+
 import com.tx24.spicyplayer.wear.proto.WearClock
 import com.tx24.spicyplayer.wear.proto.WearCredit
 import com.tx24.spicyplayer.wear.proto.WearLine
@@ -37,6 +45,40 @@ internal object Demo {
 
     /** The duration of the demo song, in lyric ms. */
     val durationMs: Long = 82_000
+
+    /** A cover made of the song's colours, so the demo shows the background shader too. */
+    val cover: Bitmap by lazy { art(300) }
+
+    /** The blurred texture the watch's Kawarp shader samples; made soft, not warped. */
+    val backdrop: Bitmap by lazy { art(128) }
+
+    private fun art(size: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(
+            0f, 0f, size.toFloat(), size.toFloat(),
+            intArrayOf(0xFF2B1748.toInt(), 0xFF8E6BD9.toInt(), 0xFFF0A35E.toInt()),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
+        paint.shader = RadialGradient(
+            size * 0.72f, size * 0.26f, size * 0.5f,
+            intArrayOf(0x99FFFFFF.toInt(), Color.TRANSPARENT),
+            null,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(size * 0.72f, size * 0.26f, size * 0.5f, paint)
+        paint.shader = RadialGradient(
+            size * 0.22f, size * 0.78f, size * 0.55f,
+            intArrayOf(0x66000000, Color.TRANSPARENT),
+            null,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(size * 0.22f, size * 0.78f, size * 0.55f, paint)
+        return bitmap
+    }
 
     fun track(): WearTrack = WearTrack(
         key = "demo\u001fspicy lyrics",
