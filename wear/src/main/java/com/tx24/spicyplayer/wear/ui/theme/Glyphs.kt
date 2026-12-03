@@ -29,6 +29,11 @@ internal object Glyphs {
 
     val Previous: ImageVector by lazy { icon("Previous", "M6,6h2v12H6zM9.5,12l8.5,6V6l-8.5,6z") }
 
+    /** A music note, for the screens that have nothing to show yet. */
+    val Note: ImageVector by lazy {
+        icon("Note", "M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55c-2.21,0 -4,1.79 -4,4s1.79,4 4,4s4,-1.79 4,-4V7h4V3h-6z")
+    }
+
     val Settings: ImageVector by lazy {
         icon(
             "Settings",
