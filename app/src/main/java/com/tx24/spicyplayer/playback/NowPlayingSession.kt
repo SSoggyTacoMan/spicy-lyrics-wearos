@@ -45,15 +45,37 @@ internal fun bestSession(
         val state = it.playbackState?.state
         stickiness.keep(state == PlaybackState.STATE_PLAYING || state in IN_BETWEEN_STATES, nowMs)
     }
-    return kept ?: sessions.firstOrNull {
-        it.playbackState?.state == PlaybackState.STATE_PLAYING &&
-            it.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL
-    } ?: sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+    // Spotify and other Connect players spend a moment buffering when the song starts or changes
+    // device; that is still the song, not a reason to fall back to the last paused session.
+    val live = sessions.filter { it.isPlayingOrBetween() }
+    return kept
+        ?: live.firstOrNull { it.isLocal() && it.hasSong() }
+        ?: live.firstOrNull { it.hasSong() }
+        ?: live.firstOrNull { it.isLocal() }
+        ?: live.firstOrNull()
         ?: current
-        ?: sessions.firstOrNull {
-            it.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL
-        } ?: sessions.firstOrNull()
+        ?: sessions.firstOrNull { it.isLocal() && it.hasSong() }
+        ?: sessions.firstOrNull { it.hasSong() }
+        ?: sessions.firstOrNull { it.isLocal() }
+        ?: sessions.firstOrNull()
 }
+
+/** Whether the session has a song to name, rather than being a mirror or a system placeholder. */
+internal fun MediaController?.hasSong(): Boolean {
+    val metadata = this?.metadata ?: return false
+    return !metadata.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank() ||
+        !metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).isNullOrBlank() ||
+        !metadata.getString(MediaMetadata.METADATA_KEY_ARTIST).isNullOrBlank() ||
+        !metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST).isNullOrBlank()
+}
+
+private fun MediaController.isPlayingOrBetween(): Boolean {
+    val state = playbackState?.state ?: return false
+    return state == PlaybackState.STATE_PLAYING || state in IN_BETWEEN_STATES
+}
+
+private fun MediaController.isLocal(): Boolean =
+    playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL
 
 /** What lyrics are keyed on: title + artist only, because players fill metadata in across several updates. */
 internal fun MediaMetadata?.lyricsKey(): String? = this?.let {
