@@ -84,11 +84,26 @@ internal fun WatchContent() {
         icon = Icons.Rounded.DevicesOther,
         enabled = enabled,
     )
-    MoreOptions("What the watch is sent, and how it stays in time") {
+    MoreOptions("What the watch is sent, how it stays in time, and which builds pair") {
         Text(
             text = "The phone finds the lyrics and sends them with the song's position; the watch keeps time from " +
                 "its own clock, so it stays in step even with the phone in a pocket. A song's lyrics are only " +
                 "looked up while the watch app is open, and nothing is sent while it's closed.",
+            style = SpicyType.Caption,
+            color = SpicyColors.TextSecondary,
+        )
+        Text(
+            text = "Both halves must be the same build: debug talks to debug, release to release, and the two " +
+                "must share the app's signature. The phone app on GitHub Releases is signed with the release key, " +
+                "so a watch app built locally (which uses the debug key) pairs with a local debug or release " +
+                "build from this repository, not with the GitHub APK.",
+            style = SpicyType.Caption,
+            color = SpicyColors.TextSecondary,
+        )
+        Text(
+            text = "The watch follows the phone's media session. Spotify on the phone, including Spotify Connect, " +
+                "works; music played offline on the watch itself does not reach the phone, so there is no song " +
+                "for the watch to follow.",
             style = SpicyType.Caption,
             color = SpicyColors.TextSecondary,
         )
