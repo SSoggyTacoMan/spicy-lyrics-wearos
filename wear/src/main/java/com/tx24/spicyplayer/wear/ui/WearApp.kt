@@ -6,7 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -45,7 +47,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -304,7 +309,9 @@ private fun Player(
         Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = if (overlay) 0.78f else 0f))
-            .pointerInput(Unit) { detectTapGestures { onDone() } },
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { onDone() }, onLongPress = { onSettings() })
+            },
     ) {
         Canvas(
             Modifier
@@ -322,36 +329,38 @@ private fun Player(
                     // Only a touch on the ring itself scrubs: taps around it belong to the
                     // buttons, and a finger in the middle is the play button's.
                     fun onRing(position: Offset): Boolean {
+                        if (position.y > size.height * BOTTOM_BUTTONS) return false
                         val centre = Offset(size.width / 2f, size.height / 2f)
                         val radius = minOf(size.width, size.height) / 2f - RING_INSET.toPx()
                         val distance = (position - centre).getDistance()
                         return kotlin.math.abs(distance - radius) <= RING_GRAB.toPx()
                     }
-                    detectDragGestures(
-                        onDragStart = { if (onRing(it)) scrubbing = angleAt(it) else scrubbing = null },
-                        onDragEnd = {
-                            val at = scrubbing
-                            scrubbing = null
-                            // The ring is scrubbed against the whole song: the lyric clock follows
-                            // from the phone's own seek.
-                            if (at != null) {
-                                tap()
-                                onScrub(repository, (at * duration).toLong().coerceIn(0L, duration))
-                            }
-                        },
-                        onDragCancel = { scrubbing = null },
-                    ) { change, _ ->
-                        if (scrubbing == null) return@detectDragGestures
-                        change.consume()
-                        val raw = angleAt(change.position)
-                        val previous = scrubbing
-                        val adjusted = if (previous == null) raw else {
-                            var next = raw
+                    // A gesture handler that only claims a touch beginning on the ring: one that
+                    // covers the screen would take the buttons and the pages behind with it.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!onRing(down.position)) return@awaitEachGesture
+                        down.consume()
+                        var at = angleAt(down.position)
+                        scrubbing = at
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) break
+                            change.consume()
+                            val raw = angleAt(change.position)
                             // Crossing the top: follow the short way round.
-                            if (next - previous > 0.5f) next -= 1f else if (previous - next > 0.5f) next += 1f
-                            next
+                            if (raw - at > 0.5f) at -= 1f else if (at - raw > 0.5f) at += 1f
+                            at = raw + (at - raw)
+                            scrubbing = at
                         }
-                        scrubbing = adjusted
+                        val target = scrubbing
+                        scrubbing = null
+                        // Scrubbed against the whole song: the lyric clock follows the phone's seek.
+                        if (target != null) {
+                            tap()
+                            onScrub(repository, (target * duration).toLong().coerceIn(0L, duration))
+                        }
                     }
                 },
         ) {
@@ -405,81 +414,82 @@ private fun Player(
                 color = WearColors.Text,
                 fontFamily = LyricsFont,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = if (overlay) 15.sp else 16.sp,
+                fontSize = if (overlay) 16.sp else 17.sp,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
-                lineHeight = if (overlay) 17.sp else 18.sp,
+                letterSpacing = (-0.2).sp,
+                lineHeight = if (overlay) 18.sp else 19.sp,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(1.dp))
+            Spacer(Modifier.height(3.dp))
+            // One meta line rather than three: who sings it, and where the song is.
+            val artist = state.track?.artist.orEmpty().ifEmpty { state.track?.playerName.orEmpty() }
+            val meta = buildAnnotatedString {
+                append(artist)
+                if (duration > 0L) {
+                    if (artist.isNotEmpty()) append("  ")
+                    withStyle(SpanStyle(color = if (scrubbing != null) accent else WearColors.TextFaint)) {
+                        append("${time(currentMs.toFloat())} / ${time(duration.toFloat())}")
+                    }
+                }
+            }
             Text(
-                text = state.track?.artist.orEmpty().ifEmpty { state.track?.playerName.orEmpty() },
+                text = meta,
                 color = WearColors.TextDim,
                 style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (duration > 0L) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "${time(currentMs.toFloat())} / ${time(duration.toFloat())}",
-                    color = if (scrubbing != null) accent else WearColors.TextFaint,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-            Spacer(Modifier.height(if (overlay) 7.dp else 8.dp))
+            Spacer(Modifier.height(if (overlay) 4.dp else 6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = {
                         tap()
                         repository.command(WearCommandType.PREVIOUS)
                     },
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(42.dp),
                 ) {
                     Icon(Glyphs.Previous, contentDescription = "Previous", tint = WearColors.Text, modifier = Modifier.size(23.dp))
                 }
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier
-                        .size(if (overlay) 58.dp else 62.dp)
-                        .background(accent, CircleShape)
-                        .clickable {
-                            tap()
-                            repository.command(WearCommandType.PLAY_PAUSE)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (playing) Glyphs.Pause else Glyphs.Play,
-                        contentDescription = if (playing) "Pause" else "Play",
-                        tint = Color.Black,
-                        modifier = Modifier.size(30.dp),
-                    )
+                Spacer(Modifier.width(2.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    // The song's own light around the button: the one thing to press, lit.
+                    Canvas(Modifier.size(if (overlay) 72.dp else 76.dp)) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(accent.copy(alpha = 0.32f), accent.copy(alpha = 0.08f), Color.Transparent),
+                            ),
+                            radius = size.minDimension / 2f,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(if (overlay) 58.dp else 62.dp)
+                            .background(accent, CircleShape)
+                            .clickable {
+                                tap()
+                                repository.command(WearCommandType.PLAY_PAUSE)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (playing) Glyphs.Pause else Glyphs.Play,
+                            contentDescription = if (playing) "Pause" else "Play",
+                            tint = Color.Black,
+                            modifier = Modifier.size(31.dp),
+                        )
+                    }
                 }
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(2.dp))
                 IconButton(
                     onClick = {
                         tap()
                         repository.command(WearCommandType.NEXT)
                     },
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(42.dp),
                 ) {
                     Icon(Glyphs.Next, contentDescription = "Next", tint = WearColors.Text, modifier = Modifier.size(23.dp))
                 }
-            }
-        }
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = if (overlay) 22.dp else 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onSettings, modifier = Modifier.size(36.dp)) {
-                Icon(Glyphs.Settings, contentDescription = "Settings", tint = WearColors.TextDim, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.width(16.dp))
-            IconButton(onClick = onDone, modifier = Modifier.size(34.dp)) {
-                Icon(Glyphs.Close, contentDescription = "Back to the lyrics", tint = WearColors.TextDim, modifier = Modifier.size(17.dp))
             }
         }
     }
@@ -537,6 +547,16 @@ private fun Notice(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // A quiet mark above the words, so the screen reads as ours rather than an error.
+        Box(
+            Modifier
+                .size(44.dp)
+                .background(LocalAccent.current.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Glyphs.Note, contentDescription = null, tint = LocalAccent.current, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.height(10.dp))
         Text(
             text = title,
             color = Color.White,
@@ -557,10 +577,10 @@ private fun Notice(
                     Button(
                         onClick = onDemo,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = WearColors.SurfaceHigh,
-                            contentColor = WearColors.Text,
+                            containerColor = LocalAccent.current,
+                            contentColor = Color.Black,
                         ),
-                    ) { Text("Demo", style = MaterialTheme.typography.labelMedium) }
+                    ) { Text("See a demo song", style = MaterialTheme.typography.labelMedium) }
                     Spacer(Modifier.width(6.dp))
                 }
                 Button(
@@ -611,6 +631,8 @@ private fun time(ms: Float): String {
 private val RING_INSET = 18.dp
 /** How far from the ring a touch still counts as grabbing it. */
 private val RING_GRAB = 26.dp
+/** Below this share of the height the ring's own buttons sit, so the ring leaves their taps. */
+private const val BOTTOM_BUTTONS = 0.80f
 
 /** Dimmed on the wrist the screen shows one line, so it only has to be read a few times a second. */
 private const val AMBIENT_STEP_MS = 250L

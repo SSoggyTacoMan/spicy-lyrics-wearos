@@ -149,30 +149,38 @@ internal fun LyricsCanvas(
         )
         var lastFrame = 0L
         while (true) {
-            withFrameNanos { nanos ->
-                val nowMs = nanos / 1_000_000
-                val dtMs = if (lastFrame == 0L) FRAME_MS else (nowMs - lastFrame).coerceIn(1L, MAX_FRAME_MS)
-                lastFrame = nowMs
-                frame.nowMs = nowMs
-                val positionMs = position.value()
-                frame.poses = frame.animator.step(
-                    layout.animRows, positionMs, dtMs / 1_000f, motion, style, layout.fontPx, fadePrevious,
-                )
+            // Paused, settled and untouched, there is nothing to draw: sleep instead of spending
+            // a frame's battery redrawing the same picture.
+            if (frame.quiet) {
+                kotlinx.coroutines.delay(80)
+                lastFrame = 0L
+            } else {
+                withFrameNanos { nanos ->
+                    val nowMs = nanos / 1_000_000
+                    val dtMs = if (lastFrame == 0L) FRAME_MS else (nowMs - lastFrame).coerceIn(1L, MAX_FRAME_MS)
+                    lastFrame = nowMs
+                    frame.nowMs = nowMs
+                    val positionMs = position.value()
+                    frame.poses = frame.animator.step(
+                        layout.animRows, positionMs, dtMs / 1_000f, motion, style, layout.fontPx, fadePrevious,
+                    )
+                    frame.track(dtMs, positionMs)
 
-                if (frame.manual != null && nowMs - frame.lastManualMs > RESUME_AFTER_MS) frame.manual = null
-                val manual = frame.manual
-                if (manual != null) {
-                    // The crown or a finger moves the lyrics themselves, with no spring between.
-                    frame.scroll.snapTo(manual)
-                } else {
-                    val active = activeRow(layout, frame.poses, positionMs)
-                    if (active >= 0) {
-                        val target = focusFor(layout, active)
-                        // A seek or a new song: taken at once, so the whole song doesn't slide past.
-                        if (abs(target - frame.scroll.value) > frame.viewport * JUMP_VIEWPORTS) frame.scroll.snapTo(target)
-                        else frame.scroll.target = target
+                    if (frame.manual != null && nowMs - frame.lastManualMs > RESUME_AFTER_MS) frame.manual = null
+                    val manual = frame.manual
+                    if (manual != null) {
+                        // The crown or a finger moves the lyrics themselves, with no spring between.
+                        frame.scroll.snapTo(manual)
+                    } else {
+                        val active = activeRow(layout, frame.poses, positionMs)
+                        if (active >= 0) {
+                            val target = focusFor(layout, active)
+                            // A seek or a new song: taken at once, so the whole song doesn't slide past.
+                            if (abs(target - frame.scroll.value) > frame.viewport * JUMP_VIEWPORTS) frame.scroll.snapTo(target)
+                            else frame.scroll.target = target
+                        }
+                        frame.scroll.step(dtMs / 1_000f)
                     }
-                    frame.scroll.step(dtMs / 1_000f)
                 }
             }
         }
@@ -227,7 +235,7 @@ internal fun LyricsCanvas(
             focusY = size.height * focusY,
             left = (size.width - textWidth) / 2f,
             textWidth = textWidth,
-            effects = motion == Motion.Full && glow,
+            effects = motion == Motion.Full && glow && !frame.simple,
             style = style,
             tint = tint,
             beside = linesShown.beside,
@@ -244,6 +252,13 @@ internal fun LyricsCanvas(
 private class LyricsFrame(style: AnimStyle) {
     val animator = WearAnimator()
     val scroll = ScrollSpring(if (style == AnimStyle.Bloom) 10.5f else 13f)
+    /** Set when frames keep running long: the halos go first, since they cost the most. */
+    var simple by mutableStateOf(false)
+        private set
+    private var slowFrames = 0
+    private var fastFrames = 0
+    private var lastPositionMs = Long.MIN_VALUE
+    private var stillFrames = 0
 
     /** Rewritten every frame, so the canvas redraws as the words do. */
     var poses: List<LinePose> by mutableStateOf<List<LinePose>>(emptyList())
@@ -251,6 +266,34 @@ private class LyricsFrame(style: AnimStyle) {
     var lastManualMs = 0L
     var nowMs = 0L
     var viewport = 1f
+    private var standing = false
+
+    /** Nothing is moving: the song is paused or between words, the scroll has settled, no finger. */
+    val quiet: Boolean get() = standing && stillFrames > QUIET_FRAMES
+
+    /** A frame went by: measures how long they take and how much is moving. */
+    fun track(dtMs: Long, positionMs: Long) {
+        if (positionMs == lastPositionMs) stillFrames++ else {
+            lastPositionMs = positionMs
+            stillFrames = 0
+        }
+        standing = stillFrames > 0 && abs(scroll.value - scroll.target) < 0.5f && manual == null
+        // A watch that can't keep up loses the halos, then gets them back when it can.
+        if (dtMs > SLOW_FRAME_MS) {
+            slowFrames++
+            fastFrames = 0
+        } else if (dtMs < FAST_FRAME_MS) {
+            fastFrames++
+            slowFrames = (slowFrames - 1).coerceAtLeast(0)
+        }
+        if (!simple && slowFrames > SLOW_FRAMES) {
+            simple = true
+            fastFrames = 0
+        } else if (simple && fastFrames > FAST_FRAMES) {
+            simple = false
+            slowFrames = 0
+        }
+    }
 }
 
 /** The scroll at which [row]'s middle sits where the eye is. */
@@ -697,3 +740,11 @@ private const val INACTIVE_BACKGROUND = 0.26f
 /** Distance blur per row away from the song, in the units of a 56 px line. */
 private const val BLUR_STEP = 1.1f
 
+
+/** How many still frames before the loop sleeps instead of drawing the same picture again. */
+private const val QUIET_FRAMES = 8
+/** A frame over this long is one the watch couldn't keep up with. */
+private const val SLOW_FRAME_MS = 21L
+private const val FAST_FRAME_MS = 15L
+private const val SLOW_FRAMES = 45
+private const val FAST_FRAMES = 120

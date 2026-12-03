@@ -47,6 +47,9 @@ import kotlin.math.sin
  *
  * The lyrics are drawn over it, so it dims itself by the setting and darkens at the rim.
  */
+/** The background's own frame rate: a shader at sixty is most of a watch's GPU budget. */
+private const val BACKGROUND_FRAME_NS = 1_000_000_000L / 30
+
 /** How dark the bed under the words goes, and where it is centred, as a share of the height. */
 private const val TEXT_BED = 0.34f
 private const val TEXT_BED_Y = 0.46f
@@ -64,7 +67,17 @@ internal fun SongBackdrop(
     var time by remember { mutableLongStateOf(0L) }
     LaunchedEffect(motion) {
         if (!motion) return@LaunchedEffect
-        while (true) withFrameNanos { time = it }
+        // The warp is slow, so thirty redraws a second look the same as sixty and leave the
+        // frame budget to the words.
+        var last = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                if (last == 0L || nanos - last >= BACKGROUND_FRAME_NS) {
+                    last = nanos
+                    time = nanos
+                }
+            }
+        }
     }
     val renderer = remember { KawarpRenderer() }
     val still = if (style == BackgroundStyle.Kawarp) backdrop ?: cover else null
