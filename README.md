@@ -92,7 +92,8 @@ signed with the debug key, so it pairs with a local debug or release phone build
 GitHub-release APK. Settings → Device → Watch on the phone turns the bridge off, and the watch's
 own settings (text size, line width and spacing, one/three/five lines, Bloom or Spring, glow,
 romanization, background and timing) are behind the gear in the transport.
-[docs/wear.md](docs/wear.md) has the detail.
+[docs/wear.md](docs/wear.md) has the detail, and [ROADMAP.md](ROADMAP.md) has the state of
+things and what comes next.
 
 ## Bugs, ideas and contributions
 
