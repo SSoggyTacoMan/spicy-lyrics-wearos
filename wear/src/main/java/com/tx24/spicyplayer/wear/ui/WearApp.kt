@@ -409,6 +409,21 @@ private fun Player(
                 }
                 Spacer(Modifier.height(6.dp))
             }
+            // Where the music comes from: the phone's player, named, so it's never a mystery.
+            val player = state.track?.playerName.orEmpty()
+            if (player.isNotEmpty()) {
+                Text(
+                    text = player.uppercase(),
+                    color = WearColors.TextFaint,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        textAlign = TextAlign.Center,
+                        letterSpacing = 1.2.sp,
+                        fontSize = 9.sp,
+                    ),
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(2.dp))
+            }
             Text(
                 text = state.track?.title.orEmpty().ifEmpty { "Nothing playing" },
                 color = WearColors.Text,

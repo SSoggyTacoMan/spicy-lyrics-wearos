@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -95,6 +97,33 @@ private fun SettingsScreen(
                 contentPadding = padding,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                item { ListHeader { Text("Now") } }
+                item {
+                    // One item, so the three rows stack rather than sharing a slot.
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        StatusRow(
+                            "Phone",
+                            when {
+                                repository.demo -> "Demo song"
+                                state.connected -> "Connected"
+                                state.phoneKnown -> "Not answering"
+                                else -> "Not found"
+                            },
+                        )
+                        StatusRow("Player", state.track?.playerName.orEmpty().ifEmpty { "—" })
+                        StatusRow("Lyrics", state.lyrics?.credit?.provider ?: "—")
+                    }
+                }
+                item {
+                    // The one thing about this app that surprises people: it follows the phone.
+                    Text(
+                        text = "Lyrics come from whatever plays on the phone. Music played on the " +
+                            "watch itself is a separate player, so it isn't followed.",
+                        color = WearColors.TextFaint,
+                        style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp),
+                    )
+                }
                 item { ListHeader { Text("Lyrics") } }
                 item { Preview(settings) }
                 item {
@@ -312,6 +341,33 @@ private fun ConnectionCard(state: WatchRepository.State) {
             body,
             color = WearColors.TextDim,
             style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
+        )
+    }
+}
+
+/** A fact about what's playing, not a setting: a quiet pill with a name and a value. */
+@Composable
+private fun StatusRow(label: String, value: String) {
+    Row(
+        Modifier
+            .fillMaxSize(0.92f)
+            .padding(vertical = 2.dp)
+            .background(WearColors.Surface, androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            color = WearColors.TextDim,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            color = WearColors.Text,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

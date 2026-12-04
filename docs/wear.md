@@ -118,6 +118,18 @@ drawing altogether and only checks the position a few times a second. And if fra
 longer than a frame's worth (over 21 ms for forty-five in a row), the halos switch themselves off
 until the watch catches up — the lyrics stay, the glow goes.
 
+## Where the music comes from
+
+The phone app reads the **phone's** media session — whatever Android reports as playing, which is
+usually Spotify (including Spotify Connect) and can be any other player with a media session.
+That's what notification access is for on the phone. The watch is only a screen for it: it never
+looks for a player itself.
+
+So music played **on the watch** is not followed. The Spotify app for Wear OS is a separate player
+on the watch, and Android only lets an app read another app's media session with notification
+access, which Wear OS has no settings page for. `Settings → Now` shows which phone and which
+player are being followed, and says so in as many words.
+
 ## Settings
 
 Settings are **on the watch** (the gear in the transport, or a long press on the lyrics). Values
