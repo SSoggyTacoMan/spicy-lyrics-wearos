@@ -634,38 +634,3 @@ private fun progressAt(positionMs: Long, startMs: Long, endMs: Long): Float = wh
     positionMs >= endMs -> 1f
     else -> (positionMs - startMs).toFloat() / (endMs - startMs).toFloat()
 }
-
-/**
- * The lyrics' scroll, carried by a spring so a line change glides in and a quick run of lines
- * keeps its speed. Critically damped and solved in closed form, so it moves the same at any frame
- * rate and never overshoots past the line it's heading for.
- */
-class ScrollSpring(private val omega: Float = 13f) {
-    var target = 0f
-    private var position = 0f
-    private var velocity = 0f
-
-    val value: Float get() = position
-
-    /** Jumps there at once, for a seek or a new song: the whole song shouldn't slide past. */
-    fun snapTo(value: Float) {
-        position = value
-        velocity = 0f
-        target = value
-    }
-
-    fun step(dtSeconds: Float) {
-        val dt = dtSeconds.coerceIn(0f, MAX_STEP_S)
-        if (dt <= 0f) return
-        val offset = position - target
-        if (abs(offset) < 0.01f && abs(velocity) < 0.5f) {
-            position = target
-            velocity = 0f
-            return
-        }
-        val rate = velocity + omega * offset
-        val decay = exp(-omega * dt)
-        position = target + (offset + rate * dt) * decay
-        velocity = (rate - omega * (offset + rate * dt)) * decay
-    }
-}

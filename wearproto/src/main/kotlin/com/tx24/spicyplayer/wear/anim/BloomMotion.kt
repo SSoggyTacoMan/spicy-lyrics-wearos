@@ -33,6 +33,12 @@ object BloomMotion {
     const val SCALE_OUT_MS = 350L
     const val SCALE_OUT_DELAY_MS = 50L
     private val SCALE_EASE = BezierEase(0.4f, 0.1f, 0f, 1f)
+
+    /** The scroll into the next line: front-loaded, then a long soft settle. */
+    private val SCROLL_EASE = BezierEase(0.4f, 0.1f, 0f, 1f)
+
+    /** The scroll's curve, for the rows' own ripple. */
+    fun scrollEase(fraction: Float): Float = SCROLL_EASE.at(fraction.coerceIn(0f, 1f))
     /** The line-grow ease, exposed as a function so its curve type stays private. */
     fun scaleEase(t: Float): Float = SCALE_EASE.at(t.coerceIn(0f, 1f))
 

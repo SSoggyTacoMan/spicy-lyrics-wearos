@@ -120,22 +120,4 @@ class WearAnimatorTest {
         assertTrue("fill ${pose.fill}", pose.fill in 20f..80f)
     }
 
-    @Test fun `the scroll reaches the line it is heading for`() {
-        val spring = ScrollSpring()
-        spring.snapTo(0f)
-        spring.target = 240f
-        repeat(60) { spring.step(0.016f) }
-        assertEquals(240f, spring.value, 1f)
-    }
-
-    @Test fun `two short frames move the scroll as far as one long one`() {
-        val short = ScrollSpring().apply { snapTo(0f) }
-        val long = ScrollSpring().apply { snapTo(0f) }
-        short.target = 100f
-        long.target = 100f
-        short.step(0.008f)
-        short.step(0.008f)
-        long.step(0.016f)
-        assertEquals(long.value, short.value, 0.01f)
-    }
 }
