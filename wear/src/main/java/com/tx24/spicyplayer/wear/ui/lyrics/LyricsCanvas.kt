@@ -39,7 +39,7 @@ import com.tx24.spicyplayer.wear.anim.DotPose
 import com.tx24.spicyplayer.wear.anim.ElementState
 import com.tx24.spicyplayer.wear.anim.LinePose
 import com.tx24.spicyplayer.wear.anim.Motion
-import com.tx24.spicyplayer.wear.anim.ScrollSpring
+import com.tx24.spicyplayer.wear.anim.RippleScroll
 import com.tx24.spicyplayer.wear.anim.WearAnimator
 import com.tx24.spicyplayer.wear.proto.WearTimeline
 import com.tx24.spicyplayer.wear.settings.Alignment
@@ -143,7 +143,7 @@ internal fun LyricsCanvas(
     LaunchedEffect(layout, motion, style, fadePrevious) {
         // Opens on the line being sung rather than the top of the song, already drawn.
         val first = layout.active(position.value())
-        if (first >= 0) frame.scroll.snapTo(focusFor(layout, layout.rows[first].index))
+        if (first >= 0) frame.scroll.jump(focusFor(layout, layout.rows[first].index))
         frame.poses = frame.animator.step(
             layout.animRows, position.value(), 0f, motion, style, layout.fontPx, fadePrevious,
         )
@@ -170,16 +170,31 @@ internal fun LyricsCanvas(
                     val manual = frame.manual
                     if (manual != null) {
                         // The crown or a finger moves the lyrics themselves, with no spring between.
-                        frame.scroll.snapTo(manual)
+                        frame.scroll.jump(manual)
+                        frame.scrollRow = -1
                     } else {
                         val active = activeRow(layout, frame.poses, positionMs)
                         if (active >= 0) {
-                            val target = focusFor(layout, active)
+                            val room = roomBefore(layout, active, positionMs)
+                            val duration = RippleScroll.durationFor(room)
+                            // The move starts before the line does, as far ahead as it takes, so
+                            // the words arrive with the voice rather than after it.
+                            val lead = layout.rows.firstOrNull {
+                                it is LyricsLayout.Vocal && it.startMs > positionMs &&
+                                    it.startMs - positionMs <= duration
+                            }
+                            val goal = lead?.index ?: active
+                            val target = focusFor(layout, goal)
+                            val current = frame.scroll.offset(goal, nowMs)
                             // A seek or a new song: taken at once, so the whole song doesn't slide past.
-                            if (abs(target - frame.scroll.value) > frame.viewport * JUMP_VIEWPORTS) frame.scroll.snapTo(target)
-                            else frame.scroll.target = target
+                            if (abs(target - current) > frame.viewport * JUMP_VIEWPORTS) {
+                                frame.scroll.jump(target)
+                                frame.scrollRow = -1
+                            } else if (goal != frame.scrollRow) {
+                                frame.scroll.start(current, target, goal, nowMs, duration)
+                                frame.scrollRow = goal
+                            }
                         }
-                        frame.scroll.step(dtMs / 1_000f)
                     }
                 }
             }
@@ -192,7 +207,7 @@ internal fun LyricsCanvas(
             .focusRequester(focus)
             .onSizeChanged { frame.viewport = it.height.toFloat() }
             .onRotaryScrollEvent { event ->
-                frame.manual = (frame.manual ?: frame.scroll.value) + event.verticalScrollPixels
+                frame.manual = (frame.manual ?: frame.scroll.goal) + event.verticalScrollPixels
                 frame.lastManualMs = frame.nowMs
                 true
             }
@@ -200,12 +215,12 @@ internal fun LyricsCanvas(
                 // Vertical only: a sideways swipe belongs to the pager, which is how the song page
                 // is reached. A drag here would otherwise swallow it.
                 detectVerticalDragGestures(
-                    onDragStart = { frame.manual = frame.manual ?: frame.scroll.value },
+                    onDragStart = { frame.manual = frame.manual ?: frame.scroll.goal },
                     onDragEnd = { frame.lastManualMs = frame.nowMs },
                     onDragCancel = { frame.lastManualMs = frame.nowMs },
                 ) { change, drag ->
                     change.consume()
-                    frame.manual = (frame.manual ?: frame.scroll.value) - drag
+                    frame.manual = (frame.manual ?: frame.scroll.goal) - drag
                     frame.lastManualMs = frame.nowMs
                 }
             }
@@ -216,7 +231,7 @@ internal fun LyricsCanvas(
                     // Browsing the lyrics (crown or a drag) and then tapping a line jumps to it;
                     // any other tap brings up the transport.
                     val row = if (timeline.synced && frame.manual != null) {
-                        rowAt(layout, frame.scroll.value, tap.y, frame.viewport, focusY)
+                        rowAt(layout, frame.scroll, tap.y, frame.viewport, focusY, frame.nowMs)
                     } else -1
                     val line = (layout.rows.getOrNull(row) as? LyricsLayout.Vocal)?.lead
                     if (line != null) {
@@ -231,7 +246,8 @@ internal fun LyricsCanvas(
         drawRows(
             layout = layout,
             poses = frame.poses,
-            scroll = frame.scroll.value,
+            scroll = frame.scroll,
+            nowMs = frame.nowMs,
             focusY = size.height * focusY,
             left = (size.width - textWidth) / 2f,
             textWidth = textWidth,
@@ -251,7 +267,10 @@ internal fun LyricsCanvas(
 /** What the screen keeps between frames. */
 private class LyricsFrame(style: AnimStyle) {
     val animator = WearAnimator()
-    val scroll = ScrollSpring(if (style == AnimStyle.Bloom) 10.5f else 13f)
+    /** Where the lyrics sit on screen: the phone's own ripple, a row at a time. */
+    val scroll = RippleScroll()
+    /** The row the scroll last aimed at, so a new line starts a new move and nothing restarts it. */
+    var scrollRow = -1
     /** Set when frames keep running long: the halos go first, since they cost the most. */
     var simple by mutableStateOf(false)
         private set
@@ -277,7 +296,7 @@ private class LyricsFrame(style: AnimStyle) {
             lastPositionMs = positionMs
             stillFrames = 0
         }
-        standing = stillFrames > 0 && abs(scroll.value - scroll.target) < 0.5f && manual == null
+        standing = stillFrames > 0 && scroll.settled(nowMs) && manual == null
         // A watch that can't keep up loses the halos, then gets them back when it can.
         if (dtMs > SLOW_FRAME_MS) {
             slowFrames++
@@ -296,6 +315,17 @@ private class LyricsFrame(style: AnimStyle) {
     }
 }
 
+/** The silence before [row] starts, which decides how long the move into it takes. */
+private fun roomBefore(layout: LyricsLayout, row: Int, positionMs: Long): Long {
+    for (i in row - 1 downTo 0) {
+        val previous = layout.rows.getOrNull(i) ?: break
+        if (previous is LyricsLayout.Vocal) {
+            return (layout.rows[row].startMs - previous.lead.endMs).coerceAtLeast(0L)
+        }
+    }
+    return (layout.rows.getOrNull(row)?.startMs ?: 0L).coerceAtLeast(0L)
+}
+
 /** The scroll at which [row]'s middle sits where the eye is. */
 private fun focusFor(layout: LyricsLayout, row: Int): Float {
     val entry = layout.rows.getOrNull(row) ?: return 0f
@@ -311,11 +341,11 @@ private fun activeRow(layout: LyricsLayout, poses: List<LinePose>, positionMs: L
 }
 
 /** The row at [y] on the screen, for a tap. */
-private fun rowAt(layout: LyricsLayout, scroll: Float, y: Float, viewport: Float, focus: Float): Int {
+private fun rowAt(layout: LyricsLayout, scroll: RippleScroll, y: Float, viewport: Float, focus: Float, nowMs: Long): Int {
     val focusY = viewport * focus
     for (row in layout.rows) {
         val content = row.heightPx - row.gapPx
-        val centre = focusY - scroll + layout.tops[row.index] + content / 2f
+        val centre = focusY - scroll.offset(row.index, nowMs) + layout.tops[row.index] + content / 2f
         if (y >= centre - content / 2f && y <= centre + content / 2f) return row.index
     }
     return -1
@@ -324,7 +354,8 @@ private fun rowAt(layout: LyricsLayout, scroll: Float, y: Float, viewport: Float
 private fun DrawScope.drawRows(
     layout: LyricsLayout,
     poses: List<LinePose>,
-    scroll: Float,
+    scroll: RippleScroll,
+    nowMs: Long,
     focusY: Float,
     left: Float,
     textWidth: Float,
@@ -347,7 +378,9 @@ private fun DrawScope.drawRows(
     val activeIndex = poses.indexOfFirst { it.state == ElementState.Active }
     if (!browsing && activeIndex >= 0) focusRow = layout.animRows.getOrNull(activeIndex)?.row ?: -1
     for (row in layout.rows) {
-        centres[row.index] = focusY - scroll + layout.tops[row.index] + (row.heightPx - row.gapPx) / 2f
+        // Each row has its own offset while the column ripples into place.
+        centres[row.index] = focusY - scroll.offset(row.index, nowMs) + layout.tops[row.index] +
+            (row.heightPx - row.gapPx) / 2f
     }
     if (browsing || focusRow !in layout.rows.indices) {
         var nearest = Float.MAX_VALUE

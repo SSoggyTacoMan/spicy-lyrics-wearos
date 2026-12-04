@@ -106,6 +106,12 @@ word wholly sung or wholly unsung is one solid draw; only the word the soft edge
 a gradient shader, and only that word draws a halo. This is what keeps a nine-word line to about
 nine small draws rather than twenty-seven whole-line ones.
 
+**The scroll is the phone's.** A move into the next line takes 480–750 ms, longer after a pause
+and shorter when the line follows straight on, on the phone's own cubic-bezier(0.4, 0.1, 0, 1).
+The rows below the line set off 25, 44, 56 and 63 ms after it, one after another, so the column
+bends into place rather than sliding as a block, and the move may begin up to its own length
+before the line starts, so the words arrive with the voice.
+
 **What keeps it smooth.** The background shader redraws at 30 fps, not 60: the warp is slow enough
 that it looks the same and leaves the frame budget to the words. A paused, settled screen stops
 drawing altogether and only checks the position a few times a second. And if frames keep taking
