@@ -145,10 +145,26 @@ class WearAnimator {
         if (focusRow == null) {
             focusRow = lines.lastOrNull { it.startMs <= positionMs }?.row ?: lines.firstOrNull()?.row
         }
+        val far = LinePose(
+            state = ElementState.NotSung,
+            opacity = REST_OPACITY,
+            scale = 1f,
+            blur = 0f,
+            fill = -50f,
+            glow = 0f,
+            words = NO_WORDS,
+            dots = NO_DOTS,
+        )
         for (line in lines) {
+            // A long song has hundreds of rows and the screen shows five: one pose, reused,
+            // stands in for everything too far away to draw.
+            if (focusRow != null && abs(line.row - focusRow) > ANIMATED_ROWS) {
+                poses += far
+                continue
+            }
             val state = stateAt(positionMs, line.startMs, line.endMs)
             val active = state == ElementState.Active
-            val near = focusRow == null || abs(line.row - focusRow) <= ANIMATED_ROWS
+            val near = true
             val rest = if (line.background) REST_BACKGROUND else REST_OPACITY
             val opacity = when {
                 line.dots.isNotEmpty() -> if (active) 1f else 0f
@@ -297,8 +313,22 @@ class WearAnimator {
         }
 
         val poses = ArrayList<LinePose>(lines.size)
+        val far = LinePose(
+            state = ElementState.NotSung,
+            opacity = REST_OPACITY,
+            scale = 1f,
+            blur = 0f,
+            fill = UNSUNG_FILL,
+            glow = 0f,
+            words = NO_WORDS,
+            dots = NO_DOTS,
+        )
         for (index in lines.indices) {
             val line = lines[index]
+            if (activeRow >= 0 && abs(line.row - activeRow) > ANIMATED_ROWS) {
+                poses += far
+                continue
+            }
             val state = states[index]
             val active = state == ElementState.Active
             var fill = UNSUNG_FILL
