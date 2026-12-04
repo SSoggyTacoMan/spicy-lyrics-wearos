@@ -231,20 +231,6 @@ private fun LyricsPage(
                         modifier = Modifier.align(Alignment.TopEnd).padding(top = 44.dp, end = 30.dp).size(11.dp),
                     )
                 }
-                // Long press is the shortcut, not the only door.
-                if (showsLyrics) {
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(34.dp),
-                    ) {
-                        Icon(
-                            Glyphs.Settings,
-                            contentDescription = "Settings",
-                            tint = WearColors.TextFaint,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                }
             }
         }
     }
@@ -398,7 +384,7 @@ private fun Player(
         ) {
             val radius = size.minDimension / 2f - RING_INSET.toPx()
             val track = 4.dp.toPx()
-            drawCircle(color = Color.White.copy(alpha = 0.12f), radius = radius, style = Stroke(track))
+            drawCircle(color = accent.copy(alpha = 0.16f), radius = radius, style = Stroke(track))
             drawArc(
                 color = accent,
                 startAngle = -90f,
@@ -420,6 +406,14 @@ private fun Player(
             } else {
                 drawCircle(color = accent, radius = 3.5.dp.toPx(), center = dot)
             }
+        }
+        // The way into the settings: in the transport's top corner, inside the ring, where
+        // neither the words nor the scrub can reach it.
+        IconButton(
+            onClick = { onSettings() },
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 34.dp, top = 26.dp).size(36.dp),
+        ) {
+            Icon(Glyphs.Settings, contentDescription = "Settings", tint = WearColors.TextDim, modifier = Modifier.size(18.dp))
         }
         // A soft pool of shade behind the words and controls, so they read over the shader
         // instead of relying on whatever colour happens to be behind them.

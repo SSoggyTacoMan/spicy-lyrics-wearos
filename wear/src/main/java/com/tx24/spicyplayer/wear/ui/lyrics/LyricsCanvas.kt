@@ -18,7 +18,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -207,6 +209,21 @@ internal fun LyricsCanvas(
     val focusY = if (linesShown.beside == 0) 0.5f else FOCUS_Y
     Canvas(
         modifier = modifier
+            // The mask below needs a layer of its own; without one it would also eat whatever
+            // is behind the lyrics.
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.09f to Color.Black,
+                        0.93f to Color.Black,
+                        1f to Color.Transparent,
+                    ),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            }
             .focusRequester(focus)
             .onSizeChanged { frame.viewport = it.height.toFloat() }
             .onRotaryScrollEvent { event ->
@@ -405,7 +422,7 @@ private fun DrawScope.drawRows(
         }
     }
     if (focusRow !in layout.rows.indices) return
-    clipRect(top = safeTop, bottom = size.height) {
+    run {
         for (row in layout.rows) {
             if (abs(row.index - focusRow) > beside) continue
             val centre = centres[row.index]
