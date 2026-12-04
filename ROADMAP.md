@@ -157,6 +157,9 @@ a minute after the last heartbeat.
 | Background shader 60 → 30 → 24 fps | the warp is slow; 24 reads the same |
 | Background shade in its own layer | dim + vignette + text bed repainted with every warp frame |
 | Sleep when paused/settled | a still screen was redrawn 60×/s |
+| Only rows near the song get a pose | the animator built one per line of the whole song, every frame |
+| A line at one tone is one draw | two of three rows are that, all the time |
+| Rim mask instead of a clip | a clip cut glyphs; the mask costs one gradient a frame |
 | Halos drop themselves when frames run long | halos were the first cost to go |
 | A line at one tone is one draw | neighbours were drawn word by word, every frame |
 | Halo = gradient disc, not blurred text | a blur pass per word per frame |
