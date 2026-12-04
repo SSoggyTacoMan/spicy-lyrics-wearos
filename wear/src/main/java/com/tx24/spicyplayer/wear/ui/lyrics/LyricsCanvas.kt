@@ -153,6 +153,9 @@ internal fun LyricsCanvas(
             // a frame's battery redrawing the same picture.
             if (frame.quiet) {
                 kotlinx.coroutines.delay(80)
+                // Woken by the song moving on, the crown, or a finger: without this the screen
+                // would stay asleep for good after a pause.
+                frame.wakeIfMoved(position.value())
                 lastFrame = 0L
             } else {
                 withFrameNanos { nanos ->
@@ -288,7 +291,16 @@ private class LyricsFrame(style: AnimStyle) {
     private var standing = false
 
     /** Nothing is moving: the song is paused or between words, the scroll has settled, no finger. */
-    val quiet: Boolean get() = standing && stillFrames > QUIET_FRAMES
+    val quiet: Boolean get() = standing && manual == null && stillFrames > QUIET_FRAMES
+
+    /** Called while asleep: anything that should start the frames again clears the count. */
+    fun wakeIfMoved(positionMs: Long) {
+        if (positionMs != lastPositionMs || manual != null) {
+            lastPositionMs = positionMs
+            stillFrames = 0
+            standing = false
+        }
+    }
 
     /** A frame went by: measures how long they take and how much is moving. */
     fun track(dtMs: Long, positionMs: Long) {

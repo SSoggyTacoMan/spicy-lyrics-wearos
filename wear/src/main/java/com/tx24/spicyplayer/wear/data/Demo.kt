@@ -103,7 +103,7 @@ internal object Demo {
         },
         credit = WearCredit(
             provider = "Spicy Lyrics",
-            source = "spicy_lyrics",
+            source = "Spicy Lyrics",
             maker = "demo",
             uploader = "demo",
             songwriters = listOf("Anthony Gonzalez", "Justin Meldal-Johnsen"),

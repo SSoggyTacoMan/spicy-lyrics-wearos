@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -222,6 +223,28 @@ private fun LyricsPage(
                 )
             } else {
                 TimeText(modifier = Modifier.align(Alignment.TopCenter))
+                if (state.track != null && state.clock?.playing == false) {
+                    Icon(
+                        Glyphs.Pause,
+                        contentDescription = "Paused",
+                        tint = WearColors.TextFaint,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 44.dp, end = 30.dp).size(11.dp),
+                    )
+                }
+                // Long press is the shortcut, not the only door.
+                if (showsLyrics) {
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).size(34.dp),
+                    ) {
+                        Icon(
+                            Glyphs.Settings,
+                            contentDescription = "Settings",
+                            tint = WearColors.TextFaint,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -342,12 +365,17 @@ private fun Player(
                         if (!onRing(down.position)) return@awaitEachGesture
                         down.consume()
                         var at = angleAt(down.position)
-                        scrubbing = at
+                        var moved = 0f
+                        scrubbing = null
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id }
                             if (change == null || !change.pressed) break
                             change.consume()
+                            moved += (change.position - change.previousPosition).getDistance()
+                            // A finger that has travelled is scrubbing; one that hasn't is a tap.
+                            if (moved < SCRUB_SLOP.toPx()) continue
+                            scrubbing = at
                             val raw = angleAt(change.position)
                             // Crossing the top: follow the short way round.
                             if (raw - at > 0.5f) at -= 1f else if (at - raw > 0.5f) at += 1f
@@ -356,10 +384,14 @@ private fun Player(
                         }
                         val target = scrubbing
                         scrubbing = null
-                        // Scrubbed against the whole song: the lyric clock follows the phone's seek.
-                        if (target != null) {
-                            tap()
-                            onScrub(repository, (target * duration).toLong().coerceIn(0L, duration))
+                        when {
+                            // A tap on the ring closes it, as a tap anywhere else does.
+                            moved < SCRUB_SLOP.toPx() -> onDone()
+                            target != null -> {
+                                tap()
+                                // Scrubbed against the whole song: the clock follows the phone's seek.
+                                onScrub(repository, (target * duration).toLong().coerceIn(0L, duration))
+                            }
                         }
                     }
                 },
@@ -389,6 +421,17 @@ private fun Player(
                 drawCircle(color = accent, radius = 3.5.dp.toPx(), center = dot)
             }
         }
+        // A soft pool of shade behind the words and controls, so they read over the shader
+        // instead of relying on whatever colour happens to be behind them.
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.18f), Color.Transparent),
+                    center = Offset(size.width / 2f, size.height * 0.46f),
+                    radius = size.height * 0.52f,
+                ),
+            )
+        }
         Column(
             Modifier
                 .align(Alignment.Center)
@@ -409,40 +452,44 @@ private fun Player(
                 }
                 Spacer(Modifier.height(6.dp))
             }
-            // Where the music comes from: the phone's player, named, so it's never a mystery.
+            // Where the music comes from: a small chip, so it's never a mystery and never a
+            // heading competing with the song's name.
             val player = state.track?.playerName.orEmpty()
             if (player.isNotEmpty()) {
                 Text(
                     text = player.uppercase(),
-                    color = WearColors.TextFaint,
+                    color = WearColors.TextDim,
                     style = MaterialTheme.typography.labelSmall.copy(
                         textAlign = TextAlign.Center,
-                        letterSpacing = 1.2.sp,
-                        fontSize = 9.sp,
+                        letterSpacing = 1.4.sp,
+                        fontSize = 8.sp,
                     ),
                     maxLines = 1,
+                    modifier = Modifier
+                        .background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(8.dp))
             }
             Text(
                 text = state.track?.title.orEmpty().ifEmpty { "Nothing playing" },
                 color = WearColors.Text,
                 fontFamily = LyricsFont,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = if (overlay) 16.sp else 17.sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (overlay) 17.sp else 18.sp,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
-                letterSpacing = (-0.2).sp,
-                lineHeight = if (overlay) 18.sp else 19.sp,
+                letterSpacing = (-0.3).sp,
+                lineHeight = if (overlay) 19.sp else 20.sp,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(5.dp))
             // One meta line rather than three: who sings it, and where the song is.
             val artist = state.track?.artist.orEmpty().ifEmpty { state.track?.playerName.orEmpty() }
             val meta = buildAnnotatedString {
                 append(artist)
                 if (duration > 0L) {
-                    if (artist.isNotEmpty()) append("  ")
+                    if (artist.isNotEmpty()) append("  ·  ")
                     withStyle(SpanStyle(color = if (scrubbing != null) accent else WearColors.TextFaint)) {
                         append("${time(currentMs.toFloat())} / ${time(duration.toFloat())}")
                     }
@@ -456,17 +503,24 @@ private fun Player(
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(if (overlay) 4.dp else 6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        tap()
-                        repository.command(WearCommandType.PREVIOUS)
-                    },
-                    modifier = Modifier.size(42.dp),
-                ) {
-                    Icon(Glyphs.Previous, contentDescription = "Previous", tint = WearColors.Text, modifier = Modifier.size(23.dp))
+            // Equal shoulders either side, so the play button sits on the screen's centre
+            // whatever the icons do.
+            Row(
+                modifier = Modifier.fillMaxWidth(0.78f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    IconButton(
+                        onClick = {
+                            tap()
+                            repository.command(WearCommandType.PREVIOUS)
+                        },
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(Glyphs.Previous, contentDescription = "Previous", tint = WearColors.Text, modifier = Modifier.size(24.dp))
+                    }
                 }
-                Spacer(Modifier.width(2.dp))
                 Box(contentAlignment = Alignment.Center) {
                     // The song's own light around the button: the one thing to press, lit.
                     Canvas(Modifier.size(if (overlay) 72.dp else 76.dp)) {
@@ -495,15 +549,16 @@ private fun Player(
                         )
                     }
                 }
-                Spacer(Modifier.width(2.dp))
-                IconButton(
-                    onClick = {
-                        tap()
-                        repository.command(WearCommandType.NEXT)
-                    },
-                    modifier = Modifier.size(42.dp),
-                ) {
-                    Icon(Glyphs.Next, contentDescription = "Next", tint = WearColors.Text, modifier = Modifier.size(23.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    IconButton(
+                        onClick = {
+                            tap()
+                            repository.command(WearCommandType.NEXT)
+                        },
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(Glyphs.Next, contentDescription = "Next", tint = WearColors.Text, modifier = Modifier.size(24.dp))
+                    }
                 }
             }
         }
@@ -644,6 +699,9 @@ private fun time(ms: Float): String {
 }
 
 private val RING_INSET = 18.dp
+/** How far a finger has to travel on the ring before it's a scrub rather than a tap. */
+private val SCRUB_SLOP = 8.dp
+
 /** How far from the ring a touch still counts as grabbing it. */
 private val RING_GRAB = 26.dp
 /** Below this share of the height the ring's own buttons sit, so the ring leaves their taps. */

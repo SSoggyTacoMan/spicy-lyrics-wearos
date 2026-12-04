@@ -150,6 +150,8 @@ class LyricsTileService : TileService() {
         val lyrics = repository.cachedLyrics() ?: return null
         val clock = repository.cachedClock() ?: return null
         if (lyrics.key != track.key || clock.key != track.key) return null
+        // The phone hasn't said anything for a while: the line would be a guess.
+        if (System.currentTimeMillis() - clock.phoneWallMs > STALE_MS) return null
         val timeline = WearTimeline(lyrics)
         val elapsed = if (clock.playing) (System.currentTimeMillis() - clock.phoneWallMs).coerceAtLeast(0L) else 0L
         val position = clock.positionMs + (elapsed * clock.speed).toLong()
@@ -159,6 +161,8 @@ class LyricsTileService : TileService() {
 
     companion object {
         private const val RESOURCES = "1"
+        /** Older than this and the tile won't claim to know where the song is. */
+        private const val STALE_MS = 10 * 60_000L
 
         /** Asks the system to build the tile again. */
         fun requestRefresh(context: Context) {

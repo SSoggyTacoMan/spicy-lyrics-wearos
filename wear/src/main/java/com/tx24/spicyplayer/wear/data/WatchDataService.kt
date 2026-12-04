@@ -19,18 +19,26 @@ import com.tx24.spicyplayer.wear.ui.tile.LyricsTileService
 class WatchDataService : WearableListenerService() {
     override fun onDataChanged(events: DataEventBuffer) {
         val repository = WatchRepository.of(this)
+        // Only a new song or new lyrics change what these show. A clock update every few seconds
+        // used to rebuild both, which is a lot of work for a line that hasn't changed.
+        var shownChanged = false
         for (event in events) {
             if (event.type != DataEvent.TYPE_CHANGED) continue
             val path = event.dataItem.uri.path ?: continue
             val payload = DataMapItem.fromDataItem(event.dataItem).dataMap.getByteArray(WearPaths.KEY_PAYLOAD) ?: continue
             when (path) {
-                WearPaths.TRACK -> repository.cache(WearPaths.TRACK, payload)
-                WearPaths.LYRICS -> repository.cache(WearPaths.LYRICS, payload)
+                WearPaths.TRACK -> {
+                    repository.cache(WearPaths.TRACK, payload)
+                    shownChanged = true
+                }
+                WearPaths.LYRICS -> {
+                    repository.cache(WearPaths.LYRICS, payload)
+                    shownChanged = true
+                }
                 WearPaths.CLOCK -> repository.cache(WearPaths.CLOCK, payload)
             }
         }
-        val track = repository.cachedTrack()
-        if (track != null) {
+        if (shownChanged && repository.cachedTrack() != null) {
             LyricsTileService.requestRefresh(this)
             NowPlayingComplicationService.requestRefresh(this)
         }

@@ -115,6 +115,17 @@ private fun SettingsScreen(
                     }
                 }
                 item {
+                    val credit = state.lyrics?.credit
+                    if (credit != null) {
+                        Text(
+                            text = credit.text(),
+                            color = WearColors.TextDim,
+                            style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                item {
                     // The one thing about this app that surprises people: it follows the phone.
                     Text(
                         text = "Lyrics come from whatever plays on the phone. Music played on the " +
@@ -125,7 +136,7 @@ private fun SettingsScreen(
                     )
                 }
                 item { ListHeader { Text("Lyrics") } }
-                item { Preview(settings) }
+                item { Preview(settings, state.lyrics) }
                 item {
                     CycleButton("Text size", settings.textSize.label) {
                         settings.textSize = next(TextSize.entries, settings.textSize)
@@ -250,13 +261,21 @@ private fun SettingsScreen(
 
 /** A small sample of the lyric screen, drawn with the settings as they are now. */
 @Composable
-private fun Preview(settings: WearSettings) {
+private fun Preview(settings: WearSettings, lyrics: com.tx24.spicyplayer.wear.proto.WearLyrics?) {
     val accent = LocalAccent.current
     val base = 12.sp * settings.textSize.scale
     val gap = (base.value * settings.lineSpacing.scale * 0.55f).dp
-    val active = "Midnight city, don't you let me go"
-    val before = "Waiting in a car"
-    val after = "Every light a promise"
+    // The song being played, where there is one: a preview of your own lyrics says more than
+    // a made-up line. The demo's words stand in before anything has arrived.
+    val lines = remember(lyrics) {
+        lyrics?.lines.orEmpty()
+            .filter { !it.background && it.words.isNotEmpty() }
+            .map { line -> line.words.joinToString(" ") { it.text } }
+    }
+    val middle = lines.size / 2
+    val active = lines.getOrNull(middle) ?: "Midnight city, don't you let me go"
+    val before = lines.getOrNull(middle - 1) ?: "Waiting in a car"
+    val after = lines.getOrNull(middle + 1) ?: "Every light a promise"
     Box(
         Modifier
             .fillMaxWidth(0.92f)

@@ -162,10 +162,29 @@ a minute after the last heartbeat.
 | Halo = gradient disc, not blurred text | a blur pass per word per frame |
 | Ambient steps at 4 Hz | a dimmed screen shows one line |
 
+### 3.6b Second bug pass (after the first device-style testing)
+
+- **The lyrics could freeze for good.** The "nothing is moving" sleep only re-checked itself
+  inside the frame loop, so once it slept it never woke — a pause, and the screen stayed still
+  until the app was reopened. It now wakes on the song moving or the crown turning.
+- **The tile and complication rebuilt on every clock tick** — several times a minute — for a line
+  that hadn't changed. They now refresh only on a new song or new lyrics.
+- **Attribution was in the data and on no screen.** The API asks for the provider and, for
+  community syncs, the uploader and maker; Settings → Now now carries that line.
+- **A stale tile claimed to know the song.** Past ten minutes without a word from the phone, the
+  tile says "Tap for the lyrics" instead of a line from an hour ago.
+- **Settings were reachable only by a long press.** There's a quiet gear at the bottom of the
+  lyrics now.
+- **Tapping the transport could not close it** if the tap landed near the ring, which is most of
+  the screen. A touch that doesn't travel is a tap (close); one that travels is a scrub (seek).
+- **The preview showed made-up lyrics.** It shows the song being played, where there is one.
+
 ### 3.7 UI
 
-- Transport: source label, title, one meta line (`M83  1:02 / 1:22`), prev / play / next with the
-  song's light behind play, ring with a thumb and drag-to-seek.
+- Transport: the player's name in a small chip, a bold title, one meta line
+  (`M83 · 1:02 / 1:22`), and prev / play / next on equal shoulders so the play button sits on the
+  screen's centre whatever the icons do; the song's light behind play, and a soft pool of shade so
+  the words read over the shader. Ring with a thumb, drag to seek, tap anywhere to close.
 - Empty state: note glyph, tighter copy, one accent button.
 - Settings: the *Now* status pills, a live preview, section headers.
 - Duet lines take the song's colour, softened; background vocals sit smaller under their line.
