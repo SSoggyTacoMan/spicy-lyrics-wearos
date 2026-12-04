@@ -58,7 +58,7 @@ internal object Demo {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.shader = LinearGradient(
             0f, 0f, size.toFloat(), size.toFloat(),
-            intArrayOf(0xFF2B1748.toInt(), 0xFF8E6BD9.toInt(), 0xFFF0A35E.toInt()),
+            intArrayOf(0xFF101A2B.toInt(), 0xFF2FB5A8.toInt(), 0xFFF0A35E.toInt()),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP,
         )
@@ -88,7 +88,7 @@ internal object Demo {
         durationMs = durationMs,
         playerPackage = "com.spotify.music",
         playerName = "Spotify",
-        colors = listOf(0xFF8E6BD9.toInt(), 0xFF44276B.toInt(), 0xFF120A1F.toInt()),
+        colors = listOf(0xFF2FB5A8.toInt(), 0xFF3B2A6B.toInt(), 0xFF120A1F.toInt()),
     )
 
     fun lyrics(track: WearTrack): WearLyrics = WearLyrics(
