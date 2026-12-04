@@ -600,6 +600,20 @@ private fun DrawScope.drawWords(
     val fadePx = if (style == AnimStyle.Bloom) BloomMotion.FADE_EM * line.fontSizePx else 0f
     val litColour = colour.copy(alpha = bright.coerceIn(0f, 1f))
     val dimColour = colour.copy(alpha = dim.coerceIn(0f, 1f))
+    // Whole lines at one tone are one draw rather than one per word: the neighbours spend most
+    // of their life that way, and a watch's frame has little to spare.
+    val low = if (style == AnimStyle.Bloom) -49.9f else -19.9f
+    val untouched = pose.words.all { it.fill <= low }
+    val finished = pose.words.all { it.fill >= 99.9f }
+    if (untouched || finished) {
+        drawText(
+            textLayoutResult = line.lit,
+            color = if (finished) litColour else dimColour,
+            shadow = Shadow.None,
+            topLeft = Offset(x, top),
+        )
+        return
+    }
     for (word in line.words) {
         val motion = pose.words.getOrNull(word.sourceIndex) ?: continue
         val box = word.box
@@ -616,14 +630,19 @@ private fun DrawScope.drawWords(
             translate(left = 0f, top = lift)
         }) {
             if (effects && motion.glow > 0.02f) {
-                // The halo is soft, so it needs no clip: the word's own glyphs are the shape.
-                val alpha = (motion.glow * 0.35f * pose.opacity).coerceIn(0f, 1f)
-                val blur = (4f + 2f * motion.glow) * css
-                drawText(
-                    textLayoutResult = layout,
-                    color = Color.Transparent,
-                    shadow = Shadow(colour.copy(alpha = alpha), blurRadius = blur),
-                    topLeft = Offset(wordX, wordTop),
+                // A soft disc behind the word costs a gradient, where a blurred copy of the
+                // glyphs costs a blur pass per word per frame.
+                val alpha = (motion.glow * 0.30f * pose.opacity).coerceIn(0f, 1f)
+                val centre = Offset(wordX + width / 2f, wordTop + height / 2f)
+                val radius = maxOf(width * 0.75f, height * 1.2f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(colour.copy(alpha = alpha), Color.Transparent),
+                        center = centre,
+                        radius = radius,
+                    ),
+                    radius = radius,
+                    center = centre,
                 )
             }
             when {

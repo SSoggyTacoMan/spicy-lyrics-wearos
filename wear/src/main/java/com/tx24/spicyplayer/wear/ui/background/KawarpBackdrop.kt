@@ -8,6 +8,8 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +50,7 @@ import kotlin.math.sin
  * The lyrics are drawn over it, so it dims itself by the setting and darkens at the rim.
  */
 /** The background's own frame rate: a shader at sixty is most of a watch's GPU budget. */
-private const val BACKGROUND_FRAME_NS = 1_000_000_000L / 30
+private const val BACKGROUND_FRAME_NS = 1_000_000_000L / 24
 
 /** How dark the bed under the words goes, and where it is centred, as a share of the height. */
 private const val TEXT_BED = 0.34f
@@ -67,7 +69,7 @@ internal fun SongBackdrop(
     var time by remember { mutableLongStateOf(0L) }
     LaunchedEffect(motion) {
         if (!motion) return@LaunchedEffect
-        // The warp is slow, so thirty redraws a second look the same as sixty and leave the
+        // The warp is slow, so twenty-four redraws a second look the same as sixty and leave the
         // frame budget to the words.
         var last = 0L
         while (true) {
@@ -90,10 +92,13 @@ internal fun SongBackdrop(
             runCatching { kawarpPaint(still) }.getOrNull()
         } else null
     }
-    Canvas(modifier) {
-        drawRect(WearColors.Background)
-        val seconds = if (motion) time / 1_000_000_000f else 0f
-        when (style) {
+    // Two layers: the picture, which moves, and the shade over it, which doesn't. Drawn in one
+    // canvas the shade would be four full-screen passes every background frame for nothing.
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(WearColors.Background)
+            val seconds = if (motion) time / 1_000_000_000f else 0f
+            when (style) {
             BackgroundStyle.Kawarp -> {
                 // A still background is a still: no shader work, no battery, when the motion
                 // setting is off.
@@ -110,19 +115,23 @@ internal fun SongBackdrop(
             }
             BackgroundStyle.Song -> drawColourField(accent, seconds)
             BackgroundStyle.Black -> return@Canvas
+            }
         }
-        // The lyrics are the brightest thing on the screen, so the background steps back.
-        drawRect(Color.Black.copy(alpha = dim))
-        drawVignette()
-        // A soft bed under the words, where the song's brightest colours would otherwise sit
-        // right behind them: the rim keeps the full picture, the middle keeps the text legible.
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(Color.Black.copy(alpha = TEXT_BED), Color.Transparent),
-                center = Offset(size.width / 2f, size.height * TEXT_BED_Y),
-                radius = size.height * 0.58f,
-            ),
-        )
+        if (style == BackgroundStyle.Black) return@Box
+        Canvas(Modifier.fillMaxSize()) {
+            // The lyrics are the brightest thing on the screen, so the background steps back.
+            drawRect(Color.Black.copy(alpha = dim))
+            drawVignette()
+            // A soft bed under the words, where the song's brightest colours would otherwise sit
+            // right behind them: the rim keeps the full picture, the middle keeps the text legible.
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Black.copy(alpha = TEXT_BED), Color.Transparent),
+                    center = Offset(size.width / 2f, size.height * TEXT_BED_Y),
+                    radius = size.height * 0.58f,
+                ),
+            )
+        }
     }
 }
 
