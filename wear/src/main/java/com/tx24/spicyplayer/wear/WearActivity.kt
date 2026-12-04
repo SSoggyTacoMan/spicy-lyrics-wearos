@@ -14,7 +14,7 @@ import com.tx24.spicyplayer.wear.data.WatchRepository
 import com.tx24.spicyplayer.wear.settings.WearSettings
 import com.tx24.spicyplayer.wear.ui.WearApp
 import com.tx24.spicyplayer.wear.ui.theme.SpicyWearTheme
-import com.tx24.spicyplayer.wear.ui.theme.songAccent
+import com.tx24.spicyplayer.wear.ui.theme.appAccent
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
@@ -78,7 +78,7 @@ class WearActivity : ComponentActivity() {
                 repo.askForState()
             }
             val isAmbient by ambient.collectAsStateWithLifecycle()
-            val accent = songAccent(state.track?.colors.orEmpty())
+            val accent = appAccent(state.track?.colors.orEmpty(), settings.accent)
             SpicyWearTheme(accent) {
                 WearApp(
                     state = state,

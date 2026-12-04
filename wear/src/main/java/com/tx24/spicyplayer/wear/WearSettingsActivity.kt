@@ -42,6 +42,7 @@ import androidx.wear.compose.material3.SwitchButtonDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import com.tx24.spicyplayer.wear.data.WatchRepository
+import com.tx24.spicyplayer.wear.settings.AccentStyle
 import com.tx24.spicyplayer.wear.settings.Alignment as LyricAlignment
 import com.tx24.spicyplayer.wear.settings.BackgroundDim
 import com.tx24.spicyplayer.wear.settings.BackgroundStyle
@@ -58,7 +59,7 @@ import com.tx24.spicyplayer.wear.ui.theme.LocalAccent
 import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
 import com.tx24.spicyplayer.wear.ui.theme.SpicyWearTheme
 import com.tx24.spicyplayer.wear.ui.theme.WearColors
-import com.tx24.spicyplayer.wear.ui.theme.songAccent
+import com.tx24.spicyplayer.wear.ui.theme.appAccent
 
 /**
  * The watch's own settings: how the lyrics read on this screen. They live on the watch, since the
@@ -74,7 +75,7 @@ class WearSettingsActivity : ComponentActivity() {
         val repository = WatchRepository.of(this)
         setContent {
             val state by repository.state.collectAsStateWithLifecycle()
-            SpicyWearTheme(songAccent(state.track?.colors.orEmpty())) {
+            SpicyWearTheme(appAccent(state.track?.colors.orEmpty(), settings.accent)) {
                 SettingsScreen(settings, state, repository) { finish() }
             }
         }
@@ -134,6 +135,12 @@ private fun SettingsScreen(
                         style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 2.dp),
                     )
+                }
+                item { ListHeader { Text("Look") } }
+                item {
+                    CycleButton("Accent", settings.accent.label) {
+                        settings.accent = next(AccentStyle.entries, settings.accent)
+                    }
                 }
                 item { ListHeader { Text("Lyrics") } }
                 item { Preview(settings, state.lyrics) }

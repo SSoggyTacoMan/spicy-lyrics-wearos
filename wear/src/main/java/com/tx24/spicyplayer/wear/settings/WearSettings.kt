@@ -50,6 +50,13 @@ internal enum class EffectLevel(val label: String) {
 }
 
 /** Which of the phone's renderers the watch follows. */
+/** Where the app's one bright colour comes from. */
+internal enum class AccentStyle(val label: String) {
+    Song("Song's colours"),
+    Watch("Watch theme"),
+    Mono("Monochrome"),
+}
+
 internal enum class MotionStyle(val label: String) {
     Bloom("Bloom"),
     Spring("Spring"),
@@ -97,6 +104,7 @@ internal class WearSettings private constructor(context: Context) {
     var background by enumPref("background", BackgroundStyle.Kawarp)
     var effects by enumPref("effects", EffectLevel.Full)
     var motionStyle by enumPref("motion_style", MotionStyle.Bloom)
+    var accent by enumPref("accent", AccentStyle.Song)
     var lineSpacing by enumPref("line_spacing", LineSpacing.Normal)
     var linesShown by enumPref("lines_shown", LinesShown.Three)
     var lineWidth by enumPref("line_width", LineWidth.Normal)
@@ -134,6 +142,7 @@ internal class WearSettings private constructor(context: Context) {
         background = BackgroundStyle.Kawarp
         effects = EffectLevel.Full
         motionStyle = MotionStyle.Bloom
+        accent = AccentStyle.Song
         lineSpacing = LineSpacing.Normal
         linesShown = LinesShown.Three
         lineWidth = LineWidth.Normal

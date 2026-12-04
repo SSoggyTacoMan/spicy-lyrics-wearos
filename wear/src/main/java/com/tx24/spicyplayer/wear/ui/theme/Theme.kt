@@ -55,9 +55,30 @@ internal fun SpicyWearTheme(accent: Color = WearColors.Accent, content: @Composa
     }
 }
 
+/** The watch's own accent, from its theme, where Wear OS offers one. */
+@Composable
+internal fun watchAccent(): Color {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return androidx.compose.runtime.remember(context) {
+        runCatching { androidx.wear.compose.material3.dynamicColorScheme(context)?.primary }
+            .getOrNull() ?: WearColors.Accent
+    }
+}
+
+/** The app's one bright colour: the song's, the watch's, or none of them. */
+@Composable
+internal fun appAccent(colors: List<Int>, style: com.tx24.spicyplayer.wear.settings.AccentStyle): Color {
+    val watch = watchAccent()
+    return when (style) {
+        com.tx24.spicyplayer.wear.settings.AccentStyle.Song -> songAccent(colors, watch)
+        com.tx24.spicyplayer.wear.settings.AccentStyle.Watch -> watch
+        com.tx24.spicyplayer.wear.settings.AccentStyle.Mono -> Color(0xFFE9E9EC)
+    }
+}
+
 /** The song's own accent, from the colours the phone read off the cover. */
-internal fun songAccent(colors: List<Int>): Color {
-    val argb = colors.firstOrNull() ?: return WearColors.Accent
+internal fun songAccent(colors: List<Int>, fallback: Color = WearColors.Accent): Color {
+    val argb = colors.firstOrNull() ?: return fallback
     val color = Color(argb)
     val luminance = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
     if (luminance >= 0.4f) return color
