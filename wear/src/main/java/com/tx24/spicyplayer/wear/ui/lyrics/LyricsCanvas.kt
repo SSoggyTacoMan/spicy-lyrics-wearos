@@ -365,16 +365,13 @@ private fun DrawScope.drawRows(
             if (abs(row.index - focusRow) > beside) continue
             val centre = centres[row.index]
             val isBeside = row.index != focusRow
-            // A line beside the song is one row and is centred on where it is; using the full
-            // wrapped row's height would put it up under the clock.
-            val half = when {
-                isBeside && row is LyricsLayout.Vocal -> row.lead.compact.size.height / 2f
-                else -> (row.heightPx - row.gapPx) / 2f
-            }
+            // Every line keeps its own wrapping. A neighbour used to be squeezed to one row, so at
+            // every line change the incoming line reflowed from one shape to another in a single
+            // frame: that jump is what read as rough. Now it only grows and brightens.
+            val half = (row.heightPx - row.gapPx) / 2f
             if (centre + half < safeTop - OVERDRAW || centre - half > size.height + OVERDRAW) continue
-            // A neighbour that would be cut off at the top is a half line of text, not context:
-            // leave it out rather than showing its bottom half under the clock.
-            if (isBeside && centre - half < safeTop + 2f) continue
+            // A neighbour reaching under the clock fades there rather than disappearing: a line
+            // that vanishes as it scrolls is the other half of a rough change.
             val fade = fadeAt(centre, half, safeTop, size.height, fadePx) * if (isBeside) BESIDE_FADE else 1f
             if (fade <= 0.02f) continue
             // A line beside the song is a size down: the whole point is one place for the eye.
@@ -391,13 +388,7 @@ private fun DrawScope.drawRows(
                     is LyricsLayout.Vocal -> {
                         val leadPose = poses.getOrNull(row.lead.stateIndex) ?: return@rowLayer
                         translate(top = centre - half) {
-                            if (isBeside) {
-                                drawCompactLine(
-                                    row.lead, leadPose, left, textWidth, tint, fade,
-                                    style = style,
-                                    blur = if (distanceBlur) abs(row.index - focusRow) * BLUR_STEP else 0f,
-                                )
-                            } else {
+                            run {
                                 drawLyricLine(
                                     row.lead, leadPose, left, textWidth, effects, tint, fade,
                                     style = style,
@@ -725,8 +716,8 @@ private const val MAX_FRAME_MS = 100L
 /** Beyond this much screen the scroll jumps rather than gliding. */
 private const val JUMP_VIEWPORTS = 1.2f
 /** The lines beside the song sit back from it, so the eye has one place to be. */
-private const val BESIDE_SCALE = 0.84f
-private const val BESIDE_FADE = 0.72f
+private const val BESIDE_SCALE = 0.88f
+private const val BESIDE_FADE = 0.55f
 private const val OVERDRAW = 120f
 /** A hair of room above a line's text, so its accents aren't clipped. */
 private const val TOP_GAP = 0.10f

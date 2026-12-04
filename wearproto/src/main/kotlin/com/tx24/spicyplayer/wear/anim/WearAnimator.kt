@@ -153,7 +153,12 @@ class WearAnimator {
             val opacity = when {
                 line.dots.isNotEmpty() -> if (active) 1f else 0f
                 positionMs < line.startMs -> rest
-                positionMs < line.endMs -> 1f
+                // A line comes up over a moment rather than switching on, so the change of line
+                // reads as the song moving rather than the screen repainting.
+                positionMs < line.endMs -> {
+                    val into = ((positionMs - line.startMs).toFloat() / FADE_IN_MS).coerceIn(0f, 1f)
+                    rest + (1f - rest) * into
+                }
                 !fadePrevious -> 1f
                 else -> {
                     val since = (positionMs - line.endMs - BloomMotion.DIM_DELAY_MS).toFloat()
@@ -200,6 +205,9 @@ class WearAnimator {
         }
         return poses
     }
+
+    /** How long a newly sung line takes to come up to full. */
+    private val FADE_IN_MS = 240f
 
     private fun bloomLineScale(positionMs: Long, line: AnimLine, state: ElementState): Float {
         val into = ((positionMs - line.startMs - BloomMotion.SCALE_IN_DELAY_MS).toFloat() /

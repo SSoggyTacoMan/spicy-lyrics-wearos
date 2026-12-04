@@ -70,8 +70,10 @@ The watch app is not standalone: it needs the phone app with notification access
 ## The screen
 
 - The line being sung sits a little above the middle (exactly the middle when only one line is
-  shown), at the watch's own text size. Its neighbours are one row each, smaller and dimmer, and
-  fade into the screen's rim rather than being cut off under the clock. `Settings → Lines on
+  shown), at the watch's own text size; the lines around it keep their own wrapping, a size down
+  and dimmer, fading into the screen's rim rather than being cut off under the clock. A line
+  coming up from below grows and brightens over a moment instead of changing shape in a frame,
+  which is what makes the change of line read as the song moving. `Settings → Lines on
   screen` chooses the line alone, three lines or five; `Text size`, `Line width`, `Line spacing`
   and `Alignment` shape it further.
 - Bloom, the default, uses the phone's `BloomMotion`: one soft edge runs along each row, words lift
