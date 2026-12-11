@@ -72,13 +72,17 @@ class BloomAnimatorTest {
         assertTrue("dimmed to $dim", dim < 0.4f)
     }
 
-    @Test fun `motion off leaves the fill but no scale or lift`() {
+    @Test fun `motion off lights the word whole, with no scale or lift`() {
         val rows = listOf(line(0, 0, 4_000, word(0, 2_000)))
-        val pose = step(WearAnimator(), rows, 1_000, Motion.None).words[0]
+        val animator = WearAnimator()
+        val pose = step(animator, rows, 1_000, Motion.None).words[0]
         assertEquals(1f, pose.scale, 0f)
         assertEquals(0f, pose.lift, 0f)
         assertEquals(0f, pose.glow, 0f)
-        assertTrue("fill ${pose.fill}", pose.fill in -50f..99f)
+        // No sweep: lit whole from its first moment, not part-way through.
+        assertEquals(100f, pose.fill, 0f)
+        val unsung = step(animator, listOf(line(0, 5_000, 8_000, word(5_000, 6_000))), 1_000, Motion.None).words[0]
+        assertEquals(-50f, unsung.fill, 0f)
     }
 
     @Test fun `notes between lines fade in and then close away`() {

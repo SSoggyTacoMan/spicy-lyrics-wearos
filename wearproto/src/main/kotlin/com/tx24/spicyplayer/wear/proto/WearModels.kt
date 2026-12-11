@@ -115,6 +115,8 @@ enum class WearCommandType {
     /** A heartbeat: the watch app is open. */
     PING,
     OPEN_ON_PHONE,
+    /** Phone → watch, answering a PING: [WearCommand.arg] is the phone's elapsedRealtime, for ClockSync. Appended last so older builds' ordinals don't shift. */
+    PONG,
 }
 
 /** [arg]: the seek target (lyric ms). [flags]: what the watch shows (HELLO). */

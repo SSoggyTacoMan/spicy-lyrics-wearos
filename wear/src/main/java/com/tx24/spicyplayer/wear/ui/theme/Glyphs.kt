@@ -27,6 +27,8 @@ internal object Glyphs {
 
     val Close: ImageVector by lazy { icon("Close", "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12z") }
 
+    val Check: ImageVector by lazy { icon("Check", "M9,16.17L4.83,12l-1.42,1.41L9,19L21,7l-1.41,-1.41z") }
+
     val Previous: ImageVector by lazy { icon("Previous", "M6,6h2v12H6zM9.5,12l8.5,6V6l-8.5,6z") }
 
     /** A music note, for the screens that have nothing to show yet. */

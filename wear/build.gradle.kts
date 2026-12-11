@@ -80,6 +80,9 @@ dependencies {
     implementation("androidx.wear.protolayout:protolayout:1.4.2")
     implementation("androidx.wear.watchface:watchface-complications-data-source-ktx:1.3.0")
     implementation("com.google.android.gms:play-services-wearable:20.0.1")
+    // Packages src/main/baseline-prof.txt into the APK so installs (adb included) get the
+    // precompiled classes; `cmd package compile -m speed -f` finishes the job on device.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
 }

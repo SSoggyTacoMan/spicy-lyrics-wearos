@@ -9,7 +9,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
@@ -36,7 +35,8 @@ import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
 internal class LyricsLayout(
     val timeline: WearTimeline,
     private val measurer: TextMeasurer,
-    private val widthPx: Int,
+    /** The column's width in px, which the canvas centres on the screen. */
+    val columnPx: Int,
     fontSize: TextUnit,
     romanization: RomanizationMode,
     translation: TranslationMode,
@@ -69,8 +69,6 @@ internal class LyricsLayout(
     /** A line of sung text: its drawn text, its words and what hangs under it. */
     class Line(
         val lit: TextLayoutResult,
-        /** The same line squeezed to one row, for the dim lines around the song. */
-        val compact: TextLayoutResult,
         val words: List<Word>,
         override val startMs: Long,
         val endMs: Long,
@@ -128,7 +126,7 @@ internal class LyricsLayout(
             textAlign = textAlign,
             lineHeight = fontSize * UNDER_SCALE * LINE_HEIGHT,
         )
-        val constraints = Constraints(maxWidth = widthPx)
+        val constraints = Constraints(maxWidth = columnPx)
         val dotStyle = TextStyle(fontSize = fontSize * DOT_SCALE)
         val dotHeight = measurer.measure(AnnotatedString("•"), dotStyle).size.height.toFloat()
         // Room under every line, so the words don't sit on top of each other on a small screen.
@@ -258,14 +256,6 @@ internal class LyricsLayout(
             fontSize = underStyle.fontSize * factor,
             lineHeight = underStyle.lineHeight * factor,
         )
-        // The lines around the song are one row: a whole wrapped line each either side is a page.
-        val compact = measurer.measure(
-            text,
-            style.copy(color = Color.White),
-            constraints = constraints,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 1,
-        )
         val words = spans.mapNotNull { (index, range) ->
             val box = boxOf(lit, range.first, range.second) ?: return@mapNotNull null
             val part = text.text.substring(range.first, range.second)
@@ -294,7 +284,6 @@ internal class LyricsLayout(
         }
         return Line(
             lit = lit,
-            compact = compact,
             words = words,
             startMs = line.startMs,
             endMs = line.endMs,

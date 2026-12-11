@@ -1,7 +1,9 @@
 package com.tx24.spicyplayer.wear.ui
 
 import android.os.SystemClock
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -9,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,12 +28,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -40,22 +45,25 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.pager.HorizontalPager
@@ -70,27 +78,47 @@ import androidx.wear.compose.material3.IconButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.tx24.spicyplayer.wear.BuildConfig
+import com.tx24.spicyplayer.wear.anim.AnimStyle
+import com.tx24.spicyplayer.wear.anim.Motion
 import com.tx24.spicyplayer.wear.data.WatchRepository
 import com.tx24.spicyplayer.wear.proto.WearCommandType
 import com.tx24.spicyplayer.wear.proto.WearStatus
 import com.tx24.spicyplayer.wear.proto.WearSyncType
 import com.tx24.spicyplayer.wear.proto.WearTimeline
+import com.tx24.spicyplayer.wear.settings.EffectLevel
+import com.tx24.spicyplayer.wear.settings.LinesShown
+import com.tx24.spicyplayer.wear.settings.MotionStyle
 import com.tx24.spicyplayer.wear.settings.WearSettings
 import com.tx24.spicyplayer.wear.ui.background.SongBackdrop
 import com.tx24.spicyplayer.wear.ui.lyrics.LyricsCanvas
+import com.tx24.spicyplayer.wear.ui.lyrics.LyricsFrame
+import com.tx24.spicyplayer.wear.ui.lyrics.LyricsLayout
+import com.tx24.spicyplayer.wear.ui.lyrics.focusFor
+import com.tx24.spicyplayer.wear.ui.settings.SettingsScreen
 import com.tx24.spicyplayer.wear.ui.theme.Glyphs
 import com.tx24.spicyplayer.wear.ui.theme.LocalAccent
+import com.tx24.spicyplayer.wear.ui.theme.LocalWatchMetrics
 import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
 import com.tx24.spicyplayer.wear.ui.theme.WearColors
+import com.tx24.spicyplayer.wear.ui.theme.appAccent
+import com.tx24.spicyplayer.wear.ui.theme.watchMetrics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * The watch's screen: the lyrics with the transport a tap away, and the song on the next page.
- * Settings open on their own screen.
+ * The watch's app: the lyrics with the transport a tap away, and the settings behind a long
+ * press — both in this one activity, so opening the settings doesn't tell the phone the watch
+ * has gone.
  */
 @Composable
 internal fun WearApp(
@@ -98,12 +126,156 @@ internal fun WearApp(
     repository: WatchRepository,
     settings: WearSettings,
     ambient: Boolean,
+) {
+    val metrics = watchMetrics()
+    // The song's colour melts into the next song's rather than switching in a frame.
+    val accent by animateColorAsState(
+        appAccent(state.track?.colors.orEmpty(), settings.accent),
+        tween(600), label = "accent",
+    )
+    CompositionLocalProvider(
+        LocalAccent provides accent,
+        LocalWatchMetrics provides metrics,
+    ) {
+        val nav = rememberSwipeDismissableNavController()
+        SwipeDismissableNavHost(navController = nav, startDestination = "lyrics") {
+            composable("lyrics") {
+                LyricsScreen(state, repository, settings, ambient) {
+                    nav.navigate("settings")
+                }
+            }
+            composable("settings") {
+                SettingsScreen(settings, state, repository) {
+                    nav.popBackStack()
+                }
+            }
+        }
+    }
+}
+
+/** The lyrics page and the song page, with the app's one frame clock. */
+@Composable
+private fun LyricsScreen(
+    state: WatchRepository.State,
+    repository: WatchRepository,
+    settings: WearSettings,
+    ambient: Boolean,
     onOpenSettings: () -> Unit,
 ) {
-    // The clock is drawn on the lyrics page only, so the player can use the whole screen.
+    val metrics = LocalWatchMetrics.current
+    val density = LocalDensity.current
+    var controls by remember { mutableStateOf(false) }
+    val timeline = remember(state.lyrics, settings.backgroundVocals) {
+        state.lyrics?.let { WearTimeline(it) }
+    }
+    val showsLyrics = timeline != null && state.lyricsMatch && timeline.rows.isNotEmpty() && timeline.synced
+    val fontSize = remember(settings.textSize, metrics.diameterDp, settings.linesShown) {
+        // One line on its own can take the screen; three lines share it. The size comes from the
+        // screen's dp, converted with the font scale left out so a large system font can't blow
+        // the lyrics up.
+        val focus = settings.linesShown == LinesShown.One
+        val share = if (focus) 0.118f else 0.086f
+        val px = metrics.diameterDp * share * settings.textSize.scale * density.density
+        with(Density(density.density, fontScale = 1f)) { px.toSp() }
+    }
+    val motion = when (settings.effects) {
+        EffectLevel.Full -> Motion.Full
+        EffectLevel.Lite -> Motion.Lite
+        EffectLevel.None -> Motion.None
+    }
+    val frame = remember(settings.motionStyle) {
+        LyricsFrame(
+            when (settings.motionStyle) {
+                MotionStyle.Bloom -> AnimStyle.Bloom
+                MotionStyle.Spring -> AnimStyle.Spring
+            },
+        )
+    }
+    // The lyric column's width comes from the screen, not a fixed dp, and never outgrows the circle.
+    val wide = if (settings.linesShown.beside == 0) 1.06f else 1f
+    val columnDp = min(
+        metrics.contentWidthDp * settings.lineWidth.scale * wide,
+        (metrics.diameterDp - 34).coerceAtLeast(118).toFloat(),
+    )
+    val widthPx = with(density) { columnDp.dp.toPx() }.toInt()
+    val measurer = rememberTextMeasurer(cacheSize = 256)
+    // Measured off the main thread: every line and word at once used to freeze a song change.
+    var layout by remember { mutableStateOf<LyricsLayout?>(null) }
+    LaunchedEffect(timeline, state.lyrics?.key, fontSize, settings.alignment, settings.lineSpacing, settings.interludeDots, settings.romanizationMode, settings.translationMode, settings.backgroundVocals, widthPx) {
+        val built = withContext(Dispatchers.Default) {
+            LyricsLayout(
+                timeline = timeline!!,
+                measurer = measurer,
+                columnPx = widthPx,
+                fontSize = fontSize,
+                romanization = settings.romanizationMode,
+                translation = settings.translationMode,
+                backgroundVocals = settings.backgroundVocals,
+                alignment = settings.alignment,
+                density = density,
+                lineSpacing = settings.lineSpacing,
+                interludeDots = settings.interludeDots,
+            )
+        }
+        // The hand's scroll can't leave the song: bounded by the first and last rows' focus.
+        frame.manual.min = focusFor(built, 0)
+        frame.manual.max = focusFor(built, built.rows.lastIndex.coerceAtLeast(0))
+        frame.openOn(built, currentPosition(repository, settings))
+        layout = built
+    }
+    // The one frame clock: while the screen is up and not quiet it ticks every frame, stepping the
+    // lyrics, the background (throttled to 24 fps) and the transport's ring with it. Paused and
+    // settled, it sleeps and only checks whether anything moved.
+    var backdropNs by remember { mutableLongStateOf(0L) }
+    var secVersion by remember { mutableLongStateOf(0L) }
+    var lastSec = -1L
+    var lastBackdropNs = 0L
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(repository, settings, ambient, frame, layout, controls) {
+        while (true) {
+            val l = layout
+            if (ambient) {
+                delay(AMBIENT_STEP_MS)
+            } else if (l == null) {
+                delay(100)
+            } else if (frame.quiet && !controls) {
+                delay(80)
+                frame.wakeIfMoved(currentPosition(repository, settings))
+            } else {
+                withFrameNanos { nanos ->
+                    val position = currentPosition(repository, settings)
+                    val snapped = frame.tick(l, position, nanos / 1_000_000, motion, settings.fadePrevious)
+                    if (snapped >= 0 && settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (nanos - lastBackdropNs >= BACKGROUND_FRAME_NS) {
+                        lastBackdropNs = nanos
+                        backdropNs = nanos
+                    }
+                    val sec = position / 1_000L
+                    if (sec != lastSec) {
+                        lastSec = sec
+                        secVersion = sec
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(controls) {
+        if (!controls) return@LaunchedEffect
+        delay(9_000)
+        controls = false
+    }
+    // The transport melts in over the lyrics rather than appearing in a frame.
+    val open by animateFloatAsState(
+        if (controls) 1f else 0f,
+        spring(dampingRatio = 0.8f, stiffness = 300f), label = "transport",
+    )
+    val lyricAlpha by animateFloatAsState(if (controls) 0f else 1f, tween(180), label = "lyrics")
+    // Read as a provider, not a value: a position that changes every frame must not recompose the page.
+    val positionProvider = remember(repository, settings) { { currentPosition(repository, settings) } }
+
     AppScaffold(timeText = {}) {
         val pager = rememberPagerState(pageCount = { 2 })
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val scope = rememberCoroutineScope()
         // No page dots: they'd sit on the last line of the lyrics.
         HorizontalPagerScaffold(pagerState = pager, pageIndicator = null) {
             HorizontalPager(
@@ -113,9 +285,15 @@ internal fun WearApp(
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 when (page) {
-                    0 -> LyricsPage(state, repository, settings, ambient, onOpenSettings)
+                    0 -> LyricsPage(
+                        state, repository, settings, ambient, frame, layout, timeline, showsLyrics,
+                        fontSize, positionProvider, { backdropNs }, secVersion,
+                        controls, open, lyricAlpha,
+                        onControls = { controls = it },
+                        onOpenSettings = onOpenSettings,
+                    )
                     else -> SongPage(
-                        state, repository, settings, ambient,
+                        state, repository, settings, ambient, frame, { backdropNs }, secVersion,
                         onDone = { scope.launch { pager.animateScrollToPage(0) } },
                         onSettings = onOpenSettings,
                     )
@@ -131,58 +309,47 @@ private fun LyricsPage(
     repository: WatchRepository,
     settings: WearSettings,
     ambient: Boolean,
+    frame: LyricsFrame,
+    layout: LyricsLayout?,
+    timeline: WearTimeline?,
+    showsLyrics: Boolean,
+    fontSize: TextUnit,
+    positionProvider: () -> Long,
+    backdropNs: () -> Long,
+    secVersion: Long,
+    controls: Boolean,
+    open: Float,
+    lyricAlpha: Float,
+    onControls: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    var controls by remember { mutableStateOf(false) }
-    val timeline = remember(state.lyrics, settings.backgroundVocals) {
-        state.lyrics?.let { WearTimeline(it) }
-    }
-    val showsLyrics = timeline != null && state.lyricsMatch && timeline.rows.isNotEmpty() && timeline.synced
-    val widthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    val fontSize = remember(settings.textSize, widthDp, settings.linesShown) {
-        // One line on its own can take the screen; three lines share it.
-        val focus = settings.linesShown == com.tx24.spicyplayer.wear.settings.LinesShown.One
-        val share = if (focus) 0.118f else 0.086f
-        (widthDp * share * settings.textSize.scale).coerceIn(12f, if (focus) 42f else 34f).sp
-    }
-    var position by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(repository, settings, ambient) {
-        // Read every frame, outside composition: only the canvas redraws. Dimmed on the wrist the
-        // screen only ever shows the one line, so four reads a second are enough there and the
-        // display can stay in its low-power state.
-        while (true) {
-            if (ambient) {
-                position = currentPosition(repository, settings)
-                kotlinx.coroutines.delay(AMBIENT_STEP_MS)
-            } else {
-                withFrameNanos { position = currentPosition(repository, settings) }
-            }
+    val metrics = LocalWatchMetrics.current
+    // "Ask the phone again" says it's asking for a few seconds, instead of silence.
+    var askNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(askNote) {
+        if (askNote != null) {
+            delay(5_000)
+            askNote = null
         }
     }
-    LaunchedEffect(controls) {
-        if (!controls) return@LaunchedEffect
-        kotlinx.coroutines.delay(9_000)
-        controls = false
-    }
-    val lyricAlpha by animateFloatAsState(if (controls) 0f else 1f, tween(180), label = "lyrics")
-
     Box(
         Modifier
             .fillMaxSize()
             .background(WearColors.Background)
-            .pointerInput(Unit) {
+            .pointerInput(showsLyrics, onOpenSettings) {
                 detectTapGestures(
-                    onTap = { if (showsLyrics) controls = !controls },
+                    onTap = { if (showsLyrics) onControls(!controls) },
                     onLongPress = { onOpenSettings() },
                 )
             },
     ) {
-        if (!ambient) ScreenBackdrop(state, settings)
+        if (!ambient) ScreenBackdrop(state, settings, backdropNs)
         when {
-            showsLyrics && timeline != null && ambient -> AmbientLine(timeline, position)
-            showsLyrics && timeline != null -> LyricsCanvas(
+            showsLyrics && timeline != null && layout != null && ambient ->
+                AmbientLine(timeline, positionProvider(), metrics)
+            showsLyrics && timeline != null && layout != null -> LyricsCanvas(
+                layout = layout,
                 timeline = timeline,
-                lyricsKey = state.lyrics?.key.orEmpty(),
                 fontSize = fontSize,
                 accent = LocalAccent.current,
                 effectLevel = settings.effects,
@@ -198,27 +365,35 @@ private fun LyricsPage(
                 glow = settings.glow,
                 distanceBlur = settings.distanceBlur,
                 fadePrevious = settings.fadePrevious,
-                positionProvider = { position },
+                frame = frame,
+                positionProvider = positionProvider,
                 onSeek = { target -> if (settings.tapToSeek) repository.seekTo(target) },
-                onTap = { controls = true },
+                onTap = { onControls(true) },
                 onLongPress = onOpenSettings,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = lyricAlpha },
             )
             else -> Notice(
-                state, ambient,
+                state, ambient, metrics, askNote,
                 onSettings = onOpenSettings,
-                onAsk = repository::askForState,
+                onAsk = {
+                    askNote = if (state.connected) "Asking the phone…" else "Looking for the phone…"
+                    repository.askForState()
+                },
                 onDemo = if (BuildConfig.DEMO) repository::startDemo else null,
             )
         }
         if (!ambient) {
-            if (controls) {
+            if (controls || open > 0.01f) {
                 Player(
                     state = state,
                     repository = repository,
+                    metrics = metrics,
+                    frame = frame,
                     overlay = true,
+                    open = open,
                     haptics = settings.haptics,
-                    onDone = { controls = false },
+                    secVersion = secVersion,
+                    onDone = { onControls(false) },
                     onSettings = onOpenSettings,
                 )
             } else {
@@ -228,7 +403,29 @@ private fun LyricsPage(
                         Glyphs.Pause,
                         contentDescription = "Paused",
                         tint = WearColors.TextFaint,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 44.dp, end = 30.dp).size(11.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = metrics.safeTopDp.dp * 1.15f, end = metrics.diameterDp.dp * 0.13f)
+                            .size(11.dp),
+                    )
+                }
+                // A failed command says so, briefly, instead of failing silently.
+                val error = state.commandError
+                LaunchedEffect(error) {
+                    if (error != null) {
+                        delay(4_000)
+                        repository.clearCommandError()
+                    }
+                }
+                if (error != null) {
+                    Text(
+                        text = error,
+                        color = WearColors.TextDim,
+                        style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
                     )
                 }
             }
@@ -238,13 +435,17 @@ private fun LyricsPage(
 
 /** The line being sung, plain white on black, for ambient mode. */
 @Composable
-private fun AmbientLine(timeline: WearTimeline, positionMs: Long) {
+private fun AmbientLine(
+    timeline: WearTimeline,
+    positionMs: Long,
+    metrics: com.tx24.spicyplayer.wear.ui.theme.WatchMetrics,
+) {
     val row = timeline.rows.getOrNull(timeline.activeIndex(positionMs)) as? WearTimeline.Vocal
     val text = row?.lead?.words?.joinToString(separator = "") { word ->
         (if (word.attached) "" else " ") + word.text
     }?.trim().orEmpty()
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        Modifier.fillMaxSize().padding(horizontal = metrics.diameterDp.dp * 0.105f),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -252,12 +453,12 @@ private fun AmbientLine(timeline: WearTimeline, positionMs: Long) {
             text = text.ifEmpty { "Spicy Lyrics" },
             color = Color.White,
             fontFamily = LyricsFont,
-            fontSize = 21.sp,
+            fontSize = metrics.ambientSp.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            lineHeight = 24.sp,
+            lineHeight = metrics.ambientSp.sp * 1.14f,
         )
     }
 }
@@ -269,16 +470,24 @@ private fun SongPage(
     repository: WatchRepository,
     settings: WearSettings,
     ambient: Boolean,
+    frame: LyricsFrame,
+    backdropNs: () -> Long,
+    secVersion: Long,
     onDone: () -> Unit,
     onSettings: () -> Unit,
 ) {
+    val metrics = LocalWatchMetrics.current
     Box(Modifier.fillMaxSize().background(WearColors.Background)) {
-        if (!ambient) ScreenBackdrop(state, settings)
+        if (!ambient) ScreenBackdrop(state, settings, backdropNs)
         Player(
             state = state,
             repository = repository,
+            metrics = metrics,
+            frame = frame,
             overlay = false,
+            open = 1f,
             haptics = settings.haptics,
+            secVersion = secVersion,
             onDone = onDone,
             onSettings = onSettings,
         )
@@ -291,33 +500,59 @@ private fun SongPage(
  * the finger is while it moves; a tap on the dark space closes it.
  *
  * The same view is the transport over the lyrics ([overlay]) and the second page, so the two can't
- * drift apart.
+ * drift apart. The ring reads the frame clock's tick inside its draw block, so it moves with the
+ * lyrics and recomposes nothing per frame; the times under the names update once a second.
  */
 @Composable
 private fun Player(
     state: WatchRepository.State,
     repository: WatchRepository,
+    metrics: com.tx24.spicyplayer.wear.ui.theme.WatchMetrics,
+    frame: LyricsFrame,
     overlay: Boolean,
+    open: Float,
     haptics: Boolean,
+    secVersion: Long,
     onDone: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     fun tap() { if (haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
     val playing = state.clock?.playing == true
     val canSeek = state.clock?.canSeek == true
     val duration = state.track?.durationMs ?: 0L
-    val progress = rememberProgress(repository, duration)
     val accent = LocalAccent.current
+    val ringInsetPx = with(density) { metrics.ringInsetDp.dp.toPx() }
     // Where the finger has dragged the ring to, until it lets go.
     var scrubbing by remember { mutableStateOf<Float?>(null) }
-    val shown = (scrubbing ?: progress).coerceIn(0f, 1f)
-    val currentMs = (shown * duration).toLong()
     val cover = remember(state.cover) { state.cover?.asImageBitmap() }
+    // A press bounces the button it belongs to.
+    val press = remember { MutableInteractionSource() }
+    var pressed by remember { mutableStateOf(false) }
+    LaunchedEffect(press) {
+        press.interactions.collect { interaction ->
+            pressed = when (interaction) {
+                is PressInteraction.Press -> true
+                is PressInteraction.Release, is PressInteraction.Cancel -> false
+                else -> pressed
+            }
+        }
+    }
+    val bounce by animateFloatAsState(
+        if (pressed) 0.88f else 1f,
+        spring(dampingRatio = 0.5f, stiffness = 900f), label = "press",
+    )
     Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = if (overlay) 0.78f else 0f))
+            .graphicsLayer {
+                alpha = open
+                val s = 0.86f + 0.14f * open
+                scaleX = s
+                scaleY = s
+            }
             .pointerInput(Unit) {
                 detectTapGestures(onTap = { onDone() }, onLongPress = { onSettings() })
             },
@@ -340,7 +575,7 @@ private fun Player(
                     fun onRing(position: Offset): Boolean {
                         if (position.y > size.height * BOTTOM_BUTTONS) return false
                         val centre = Offset(size.width / 2f, size.height / 2f)
-                        val radius = minOf(size.width, size.height) / 2f - RING_INSET.toPx()
+                        val radius = minOf(size.width, size.height) / 2f - ringInsetPx
                         val distance = (position - centre).getDistance()
                         return kotlin.math.abs(distance - radius) <= RING_GRAB.toPx()
                     }
@@ -376,19 +611,26 @@ private fun Player(
                             target != null -> {
                                 tap()
                                 // Scrubbed against the whole song: the clock follows the phone's seek.
-                                onScrub(repository, (target * duration).toLong().coerceIn(0L, duration))
+                                repository.seekTo((target * duration).toLong().coerceIn(0L, duration))
                             }
                         }
                     }
                 },
         ) {
-            val radius = size.minDimension / 2f - RING_INSET.toPx()
+            // Read in the draw block: the ring redraws every frame the page's clock ticks,
+            // without the transport recomposing per frame.
+            frame.posesVersion
+            val progress = if (duration > 0L) {
+                (repository.clock.positionAt(SystemClock.elapsedRealtime()).toFloat() / duration).coerceIn(0f, 1f)
+            } else 0f
+            val shown = (scrubbing ?: progress).coerceIn(0f, 1f)
+            val radius = size.minDimension / 2f - ringInsetPx
             val track = 4.dp.toPx()
             drawCircle(color = accent.copy(alpha = 0.16f), radius = radius, style = Stroke(track))
             drawArc(
                 color = accent,
                 startAngle = -90f,
-                sweepAngle = 360f * shown.coerceIn(0f, 1f),
+                sweepAngle = 360f * shown,
                 useCenter = false,
                 topLeft = Offset(size.width / 2f - radius, size.height / 2f - radius),
                 size = Size(radius * 2, radius * 2),
@@ -411,7 +653,10 @@ private fun Player(
         // neither the words nor the scrub can reach it.
         IconButton(
             onClick = { onSettings() },
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 34.dp, top = 26.dp).size(36.dp),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = metrics.diameterDp.dp * 0.15f, top = metrics.diameterDp.dp * 0.115f)
+                .size(36.dp),
         ) {
             Icon(Glyphs.Settings, contentDescription = "Settings", tint = WearColors.TextDim, modifier = Modifier.size(18.dp))
         }
@@ -429,13 +674,13 @@ private fun Player(
         Column(
             Modifier
                 .align(Alignment.Center)
-                .offset(y = if (overlay) 0.dp else (-9).dp)
+                .offset(y = if (overlay) 0.dp else (-metrics.diameterDp.dp * 0.04f))
                 .fillMaxWidth()
-                .padding(horizontal = if (overlay) 40.dp else 34.dp),
+                .padding(horizontal = if (overlay) metrics.diameterDp.dp * 0.175f else metrics.diameterDp.dp * 0.15f),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (cover != null && !overlay) {
-                Canvas(Modifier.size(56.dp).clip(CircleShape)) {
+            if (cover != null) {
+                Canvas(Modifier.size(metrics.coverDp.dp).clip(CircleShape)) {
                     drawImage(
                         image = cover,
                         srcOffset = IntOffset.Zero,
@@ -470,16 +715,23 @@ private fun Player(
                 color = WearColors.Text,
                 fontFamily = LyricsFont,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (overlay) 17.sp else 18.sp,
+                fontSize = 17.sp,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 letterSpacing = (-0.3).sp,
-                lineHeight = if (overlay) 19.sp else 20.sp,
+                lineHeight = 19.sp,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(5.dp))
-            // One meta line rather than three: who sings it, and where the song is.
+            // One meta line rather than three: who sings it, and where the song is. The time is
+            // read once a second ([secVersion] changes), so the text doesn't rebuild per frame.
             val artist = state.track?.artist.orEmpty().ifEmpty { state.track?.playerName.orEmpty() }
+            val currentMs = remember(secVersion, scrubbing, duration) {
+                val p = if (duration > 0L) {
+                    (repository.clock.positionAt(SystemClock.elapsedRealtime()).toFloat() / duration).coerceIn(0f, 1f)
+                } else 0f
+                ((scrubbing ?: p) * duration).toLong()
+            }
             val meta = buildAnnotatedString {
                 append(artist)
                 if (duration > 0L) {
@@ -510,14 +762,15 @@ private fun Player(
                             tap()
                             repository.command(WearCommandType.PREVIOUS)
                         },
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(metrics.touchDp.dp),
+                        interactionSource = press,
                     ) {
-                        Icon(Glyphs.Previous, contentDescription = "Previous", tint = WearColors.Text, modifier = Modifier.size(24.dp))
+                        Icon(Glyphs.Previous, contentDescription = "Previous", tint = WearColors.Text, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = bounce; scaleY = bounce })
                     }
                 }
                 Box(contentAlignment = Alignment.Center) {
                     // The song's own light around the button: the one thing to press, lit.
-                    Canvas(Modifier.size(if (overlay) 72.dp else 76.dp)) {
+                    Canvas(Modifier.size(metrics.playButtonDp.dp * 1.24f)) {
                         drawCircle(
                             brush = Brush.radialGradient(
                                 listOf(accent.copy(alpha = 0.32f), accent.copy(alpha = 0.08f), Color.Transparent),
@@ -527,9 +780,10 @@ private fun Player(
                     }
                     Box(
                         Modifier
-                            .size(if (overlay) 58.dp else 62.dp)
+                            .size(metrics.playButtonDp.dp)
+                            .graphicsLayer { scaleX = bounce; scaleY = bounce }
                             .background(accent, CircleShape)
-                            .clickable {
+                            .clickable(interactionSource = press, indication = null) {
                                 tap()
                                 repository.command(WearCommandType.PLAY_PAUSE)
                             },
@@ -539,7 +793,7 @@ private fun Player(
                             if (playing) Glyphs.Pause else Glyphs.Play,
                             contentDescription = if (playing) "Pause" else "Play",
                             tint = Color.Black,
-                            modifier = Modifier.size(31.dp),
+                            modifier = Modifier.size(metrics.playButtonDp.dp * 0.53f),
                         )
                     }
                 }
@@ -549,9 +803,10 @@ private fun Player(
                             tap()
                             repository.command(WearCommandType.NEXT)
                         },
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(metrics.touchDp.dp),
+                        interactionSource = press,
                     ) {
-                        Icon(Glyphs.Next, contentDescription = "Next", tint = WearColors.Text, modifier = Modifier.size(24.dp))
+                        Icon(Glyphs.Next, contentDescription = "Next", tint = WearColors.Text, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = bounce; scaleY = bounce })
                     }
                 }
             }
@@ -559,30 +814,13 @@ private fun Player(
     }
 }
 
-private fun onScrub(repository: WatchRepository, target: Long) {
-    repository.seekTo(target.coerceAtLeast(0L))
-}
-
-@Composable
-private fun rememberProgress(repository: WatchRepository, durationMs: Long): Float {
-    var progress by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(repository, durationMs) {
-        while (true) {
-            withFrameNanos {
-                progress = if (durationMs > 0) {
-                    (repository.clock.positionAt(SystemClock.elapsedRealtime()).toFloat() / durationMs).coerceIn(0f, 1f)
-                } else 0f
-            }
-        }
-    }
-    return progress
-}
-
 /** What the screen says when there are no lyrics to show. */
 @Composable
 private fun Notice(
     state: WatchRepository.State,
     ambient: Boolean,
+    metrics: com.tx24.spicyplayer.wear.ui.theme.WatchMetrics,
+    askNote: String?,
     onSettings: () -> Unit,
     onAsk: () -> Unit,
     onDemo: (() -> Unit)? = null,
@@ -607,7 +845,7 @@ private fun Notice(
         else -> "Play something" to ""
     }
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 26.dp),
+        Modifier.fillMaxSize().padding(horizontal = metrics.diameterDp.dp * 0.115f),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -632,6 +870,14 @@ private fun Notice(
                 text = body,
                 color = if (ambient) Color.White.copy(alpha = 0.6f) else WearColors.TextDim,
                 style = MaterialTheme.typography.labelMedium.copy(textAlign = TextAlign.Center),
+            )
+        }
+        if (askNote != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = askNote,
+                color = LocalAccent.current,
+                style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
             )
         }
         if (!ambient) {
@@ -665,10 +911,14 @@ private fun Notice(
 
 /**
  * The screen's background, of the style the watch is set to: the phone's Kawarp still set flowing
- * again, the cover itself, the song's colours, or nothing.
+ * again, the cover itself, the song's colours, or nothing. Its clock is the page's frame loop.
  */
 @Composable
-private fun ScreenBackdrop(state: WatchRepository.State, settings: WearSettings) {
+private fun ScreenBackdrop(
+    state: WatchRepository.State,
+    settings: WearSettings,
+    timeNs: () -> Long,
+) {
     val backdrop = remember(state.backdrop) { state.backdrop?.asImageBitmap() }
     val cover = remember(state.cover) { state.cover?.asImageBitmap() }
     SongBackdrop(
@@ -678,6 +928,7 @@ private fun ScreenBackdrop(state: WatchRepository.State, settings: WearSettings)
         accent = LocalAccent.current,
         motion = settings.motion,
         dim = settings.backgroundDim.alpha,
+        timeNs = timeNs,
         modifier = Modifier.fillMaxSize(),
     )
 }
@@ -692,14 +943,13 @@ private fun time(ms: Float): String {
     return "${total / 60}:${(total % 60).toString().padStart(2, '0')}"
 }
 
-private val RING_INSET = 18.dp
-/** How far a finger has to travel on the ring before it's a scrub rather than a tap. */
-private val SCRUB_SLOP = 8.dp
-
 /** How far from the ring a touch still counts as grabbing it. */
 private val RING_GRAB = 26.dp
+/** How far a finger has to travel on the ring before it's a scrub rather than a tap. */
+private val SCRUB_SLOP = 8.dp
 /** Below this share of the height the ring's own buttons sit, so the ring leaves their taps. */
 private const val BOTTOM_BUTTONS = 0.80f
-
+/** The background's own frame rate: a shader at sixty is most of a watch's GPU budget. */
+private const val BACKGROUND_FRAME_NS = 1_000_000_000L / 24
 /** Dimmed on the wrist the screen shows one line, so it only has to be read a few times a second. */
 private const val AMBIENT_STEP_MS = 250L

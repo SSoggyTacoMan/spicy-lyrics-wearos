@@ -1,25 +1,26 @@
-package com.tx24.spicyplayer.wear
+package com.tx24.spicyplayer.wear.ui.settings
 
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -28,12 +29,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.window.Dialog
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.IconButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
@@ -42,6 +45,7 @@ import androidx.wear.compose.material3.SwitchButtonDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import com.tx24.spicyplayer.wear.data.WatchRepository
+import com.tx24.spicyplayer.wear.proto.WearLyrics
 import com.tx24.spicyplayer.wear.settings.AccentStyle
 import com.tx24.spicyplayer.wear.settings.Alignment as LyricAlignment
 import com.tx24.spicyplayer.wear.settings.BackgroundDim
@@ -55,35 +59,18 @@ import com.tx24.spicyplayer.wear.settings.RomanizationMode
 import com.tx24.spicyplayer.wear.settings.TextSize
 import com.tx24.spicyplayer.wear.settings.TranslationMode
 import com.tx24.spicyplayer.wear.settings.WearSettings
+import com.tx24.spicyplayer.wear.ui.theme.Glyphs
 import com.tx24.spicyplayer.wear.ui.theme.LocalAccent
 import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
-import com.tx24.spicyplayer.wear.ui.theme.SpicyWearTheme
 import com.tx24.spicyplayer.wear.ui.theme.WearColors
-import com.tx24.spicyplayer.wear.ui.theme.appAccent
 
 /**
- * The watch's own settings: how the lyrics read on this screen. They live on the watch, since the
- * screen is the watch's, and keep while the phone is away.
- *
- * Every row writes to [WearSettings] as it is tapped; the values are Compose state, so the lyrics
- * screen behind this one redraws without being reopened.
+ * The watch's own settings, as a screen of this app (not a separate activity, so the phone isn't
+ * told the watch has gone when it opens). Every row writes to [WearSettings] as it's tapped; the
+ * values are Compose state, so the lyrics screen behind redraws without being reopened.
  */
-class WearSettingsActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val settings = WearSettings.of(this)
-        val repository = WatchRepository.of(this)
-        setContent {
-            val state by repository.state.collectAsStateWithLifecycle()
-            SpicyWearTheme(appAccent(state.track?.colors.orEmpty(), settings.accent)) {
-                SettingsScreen(settings, state, repository) { finish() }
-            }
-        }
-    }
-}
-
 @Composable
-private fun SettingsScreen(
+internal fun SettingsScreen(
     settings: WearSettings,
     state: WatchRepository.State,
     repository: WatchRepository,
@@ -138,47 +125,47 @@ private fun SettingsScreen(
                 }
                 item { ListHeader { Text("Look") } }
                 item {
-                    CycleButton("Accent", settings.accent.label) {
-                        settings.accent = next(AccentStyle.entries, settings.accent)
+                    Picker("Accent", settings.accent.label, AccentStyle.entries.map { it.label to it }) {
+                        settings.accent = it
                     }
                 }
                 item { ListHeader { Text("Lyrics") } }
                 item { Preview(settings, state.lyrics) }
                 item {
-                    CycleButton("Text size", settings.textSize.label) {
-                        settings.textSize = next(TextSize.entries, settings.textSize)
+                    Picker("Text size", settings.textSize.label, TextSize.entries.map { it.label to it }) {
+                        settings.textSize = it
                     }
                 }
                 item {
-                    CycleButton("Line width", settings.lineWidth.label) {
-                        settings.lineWidth = next(LineWidth.entries, settings.lineWidth)
+                    Picker("Line width", settings.lineWidth.label, LineWidth.entries.map { it.label to it }) {
+                        settings.lineWidth = it
                     }
                 }
                 item {
-                    CycleButton("Line spacing", settings.lineSpacing.label) {
-                        settings.lineSpacing = next(LineSpacing.entries, settings.lineSpacing)
+                    Picker("Line spacing", settings.lineSpacing.label, LineSpacing.entries.map { it.label to it }) {
+                        settings.lineSpacing = it
                     }
                 }
                 item {
-                    CycleButton("Lines on screen", settings.linesShown.label) {
-                        settings.linesShown = next(LinesShown.entries, settings.linesShown)
+                    Picker("Lines on screen", settings.linesShown.label, LinesShown.entries.map { it.label to it }) {
+                        settings.linesShown = it
                     }
                 }
                 item {
-                    CycleButton("Alignment", settings.alignment.label) {
-                        settings.alignment = next(LyricAlignment.entries, settings.alignment)
+                    Picker("Alignment", settings.alignment.label, LyricAlignment.entries.map { it.label to it }) {
+                        settings.alignment = it
                     }
                 }
 
                 item { ListHeader { Text("Motion") } }
                 item {
-                    CycleButton("Style", settings.motionStyle.label) {
-                        settings.motionStyle = next(MotionStyle.entries, settings.motionStyle)
+                    Picker("Style", settings.motionStyle.label, MotionStyle.entries.map { it.label to it }) {
+                        settings.motionStyle = it
                     }
                 }
                 item {
-                    CycleButton("Amount", settings.effects.label) {
-                        settings.effects = next(EffectLevel.entries, settings.effects)
+                    Picker("Amount", settings.effects.label, EffectLevel.entries.map { it.label to it }) {
+                        settings.effects = it
                     }
                 }
                 item { Toggle("Glow", settings.glow) { settings.glow = it } }
@@ -188,42 +175,32 @@ private fun SettingsScreen(
 
                 item { ListHeader { Text("Words") } }
                 item {
-                    CycleButton("Romanization", settings.romanizationMode.label) {
-                        settings.romanizationMode = next(RomanizationMode.entries, settings.romanizationMode)
+                    Picker("Romanization", settings.romanizationMode.label, RomanizationMode.entries.map { it.label to it }) {
+                        settings.romanizationMode = it
                     }
                 }
                 item {
-                    CycleButton("Translation", settings.translationMode.label) {
-                        settings.translationMode = next(TranslationMode.entries, settings.translationMode)
+                    Picker("Translation", settings.translationMode.label, TranslationMode.entries.map { it.label to it }) {
+                        settings.translationMode = it
                     }
                 }
                 item { Toggle("Background vocals", settings.backgroundVocals) { settings.backgroundVocals = it } }
 
                 item { ListHeader { Text("Background") } }
                 item {
-                    CycleButton("Style", settings.background.label) {
-                        settings.background = next(BackgroundStyle.entries, settings.background)
+                    Picker("Style", settings.background.label, BackgroundStyle.entries.map { it.label to it }) {
+                        settings.background = it
                     }
                 }
                 item {
-                    CycleButton("Dim", settings.backgroundDim.label) {
-                        settings.backgroundDim = next(BackgroundDim.entries, settings.backgroundDim)
+                    Picker("Dim", settings.backgroundDim.label, BackgroundDim.entries.map { it.label to it }) {
+                        settings.backgroundDim = it
                     }
                 }
                 item { Toggle("Moving background", settings.motion) { settings.motion = it } }
 
                 item { ListHeader { Text("Timing") } }
-                item {
-                    CycleButton(
-                        "Lyrics delay",
-                        if (settings.delayMs == 0) "None" else "${if (settings.delayMs > 0) "+" else ""}${settings.delayMs} ms",
-                    ) {
-                        settings.delayMs = when {
-                            settings.delayMs >= 500 -> -500
-                            else -> settings.delayMs + 50
-                        }
-                    }
-                }
+                item { DelayStepper(settings) }
                 item { Toggle("Tap a line to seek", settings.tapToSeek) { settings.tapToSeek = it } }
                 item { Toggle("Keep the screen on", settings.keepScreenOn) { settings.keepScreenOn = it } }
                 item { Toggle("Haptics", settings.haptics) { settings.haptics = it } }
@@ -266,9 +243,105 @@ private fun SettingsScreen(
     }
 }
 
+/** A setting with a fixed list of choices: a row that opens a real picker, not tap-to-cycle. */
+@Composable
+private fun <T> Picker(
+    label: String,
+    value: String,
+    choices: List<Pair<String, T>>,
+    onPick: (T) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Button(
+        onClick = { open = true },
+        modifier = Modifier.fillMaxSize(0.92f),
+        colors = ButtonDefaults.buttonColors(containerColor = WearColors.SurfaceHigh, contentColor = WearColors.Text),
+        label = { Text(label) },
+        secondaryLabel = { Text(value, color = LocalAccent.current) },
+    )
+    if (open) {
+        Dialog(onDismissRequest = { open = false }) {
+            Column(
+                Modifier
+                    .fillMaxWidth(0.86f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(WearColors.SurfaceHigh)
+                    .padding(vertical = 8.dp),
+            ) {
+                Text(
+                    label,
+                    color = WearColors.TextDim,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+                choices.forEach { (text, choice) ->
+                    val selected = text == value
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onPick(choice)
+                                open = false
+                            }
+                            .background(if (selected) LocalAccent.current.copy(alpha = 0.18f) else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text,
+                            color = if (selected) LocalAccent.current else WearColors.Text,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (selected) {
+                            Icon(Glyphs.Check, contentDescription = null, tint = LocalAccent.current, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The lyric delay as a −/+ stepper: down as well as up, in 50 ms taps. */
+@Composable
+private fun DelayStepper(settings: WearSettings) {
+    Row(
+        Modifier
+            .fillMaxSize(0.92f)
+            .background(WearColors.SurfaceHigh, RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Lyrics delay",
+            color = WearColors.Text,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(
+            onClick = { settings.delayMs = (settings.delayMs - 50).coerceAtLeast(-1_000) },
+            modifier = Modifier.size(36.dp),
+        ) { Text("−", color = LocalAccent.current, style = MaterialTheme.typography.labelLarge) }
+        Spacer(Modifier.width(4.dp))
+        Text(
+            if (settings.delayMs == 0) "None" else "${if (settings.delayMs > 0) "+" else ""}${settings.delayMs} ms",
+            color = LocalAccent.current,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.width(64.dp),
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.width(4.dp))
+        IconButton(
+            onClick = { settings.delayMs = (settings.delayMs + 50).coerceAtMost(1_000) },
+            modifier = Modifier.size(36.dp),
+        ) { Text("+", color = LocalAccent.current, style = MaterialTheme.typography.labelLarge) }
+    }
+}
+
 /** A small sample of the lyric screen, drawn with the settings as they are now. */
 @Composable
-private fun Preview(settings: WearSettings, lyrics: com.tx24.spicyplayer.wear.proto.WearLyrics?) {
+private fun Preview(settings: WearSettings, lyrics: WearLyrics?) {
     val accent = LocalAccent.current
     val base = 12.sp * settings.textSize.scale
     val gap = (base.value * settings.lineSpacing.scale * 0.55f).dp
@@ -378,7 +451,7 @@ private fun StatusRow(label: String, value: String) {
         Modifier
             .fillMaxSize(0.92f)
             .padding(vertical = 2.dp)
-            .background(WearColors.Surface, androidx.compose.foundation.shape.RoundedCornerShape(50))
+            .background(WearColors.Surface, RoundedCornerShape(50))
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -413,16 +486,3 @@ private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit)
         ),
     )
 }
-
-@Composable
-private fun CycleButton(label: String, value: String, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.fillMaxSize(0.92f),
-        colors = ButtonDefaults.buttonColors(containerColor = WearColors.SurfaceHigh, contentColor = WearColors.Text),
-        label = { Text(label) },
-        secondaryLabel = { Text(value, color = LocalAccent.current) },
-    )
-}
-
-private fun <T> next(values: List<T>, current: T): T = values[(values.indexOf(current) + 1).mod(values.size)]

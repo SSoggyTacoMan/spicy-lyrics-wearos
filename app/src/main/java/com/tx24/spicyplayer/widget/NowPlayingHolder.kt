@@ -162,6 +162,8 @@ internal object NowPlayingHolder {
                 "next" -> skipNext()
                 "previous" -> skipPrevious()
                 "seek" -> seekToLyric(arg)
+                "volumeUp" -> adjustVolume(android.media.AudioManager.ADJUST_RAISE)
+                "volumeDown" -> adjustVolume(android.media.AudioManager.ADJUST_LOWER)
             }
         }
     }
@@ -360,6 +362,15 @@ internal object NowPlayingHolder {
             } else {
                 start(app)
             }
+        }
+    }
+
+    /** The watch's crown turning on the transport: the phone's own volume, like the volume keys. */
+    fun adjustVolume(direction: Int) {
+        runCatching {
+            val app = context ?: return
+            val audio = app.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, direction, 0)
         }
     }
 

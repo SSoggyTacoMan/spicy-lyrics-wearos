@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import com.tx24.spicyplayer.wear.proto.WearCodec
 import com.tx24.spicyplayer.wear.proto.WearCommand
@@ -34,7 +35,20 @@ class WearCommandService : WearableListenerService() {
                     // No widget either: nothing needs the player followed now.
                     NowPlayingHolder.stopUnlessWatched()
                 }
-                WearCommandType.PING -> WearBridge.keepAlive()
+                WearCommandType.PING -> {
+                    WearBridge.keepAlive()
+                    // Answer the heartbeat with the phone's clock, so the watch can measure the
+                    // offset between the two instead of trusting wall clocks (ClockSync.onPong).
+                    runCatching {
+                        Wearable.getMessageClient(applicationContext).sendMessage(
+                            event.sourceNodeId,
+                            WearPaths.COMMAND,
+                            WearCodec.encodeCommand(
+                                WearCommand(WearCommandType.PONG, android.os.SystemClock.elapsedRealtime()),
+                            ),
+                        )
+                    }
+                }
                 else -> WearBridge.onCommand(command)
             }
             // The holder follows the player for the watch, and stops with the widget when neither wants it.

@@ -85,7 +85,6 @@ class WearActivity : ComponentActivity() {
                     repository = repo,
                     settings = settings,
                     ambient = isAmbient,
-                    onOpenSettings = { startActivity(Intent(this, WearSettingsActivity::class.java)) },
                 )
             }
             // The screen stays up while the lyrics are read, unless the watch is told otherwise.

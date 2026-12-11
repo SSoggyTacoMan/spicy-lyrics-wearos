@@ -81,14 +81,17 @@ internal class WatchRepository private constructor(private val context: Context)
 
     /** Debug builds: a made-up song so the screen can be seen without a phone. */
     @Volatile private var demoOriginMs = 0L
+    @Volatile private var demoPaused = false
+    @Volatile private var demoPausedAtMs = 0L
     val demo: Boolean get() = BuildConfig.DEMO && demoOriginMs != 0L
 
     fun startDemo() {
         if (!BuildConfig.DEMO) return
         demoOriginMs = SystemClock.elapsedRealtime()
+        demoPaused = false
         val track = Demo.track()
         val lyrics = Demo.lyrics(track)
-        val clock = Demo.clock(track, demoOriginMs, demoOriginMs)
+        val clock = Demo.clock(track, 0L, demoOriginMs, playing = true)
         this.clock.update(clock, 0L, demoOriginMs)
         _state.value = State(
             track = track, lyrics = lyrics, clock = clock,
@@ -97,12 +100,42 @@ internal class WatchRepository private constructor(private val context: Context)
         )
     }
 
+    /** Where the demo song is, whether it's playing or held. */
+    private fun demoPosition(nowMs: Long): Long = if (demoPaused) {
+        (demoPausedAtMs - demoOriginMs).coerceAtLeast(0L) % Demo.durationMs
+    } else {
+        (nowMs - demoOriginMs).coerceAtLeast(0L) % Demo.durationMs
+    }
+
+    /** The demo answers the transport too, so the screen can be tried with no phone. */
+    private fun demoCommand(type: WearCommandType, arg: Long, nowMs: Long) {
+        when (type) {
+            WearCommandType.PLAY_PAUSE -> {
+                if (demoPaused) demoOriginMs = nowMs - demoPosition(nowMs) else demoPausedAtMs = nowMs
+                demoPaused = !demoPaused
+            }
+            WearCommandType.SEEK -> {
+                if (demoPaused) demoPausedAtMs = nowMs - arg.coerceIn(0L, Demo.durationMs)
+                else demoOriginMs = nowMs - arg.coerceIn(0L, Demo.durationMs)
+            }
+            WearCommandType.NEXT -> {
+                val target = Demo.nextLineAfter(_state.value.lyrics, demoPosition(nowMs)) ?: return
+                if (demoPaused) demoPausedAtMs = nowMs - target else demoOriginMs = nowMs - target
+            }
+            WearCommandType.PREVIOUS -> {
+                val target = Demo.previousLineBefore(_state.value.lyrics, demoPosition(nowMs)) ?: return
+                if (demoPaused) demoPausedAtMs = nowMs - target else demoOriginMs = nowMs - target
+            }
+            else -> return
+        }
+    }
+
     /** Moves the demo song on, once every few hundred milliseconds is enough. */
     fun tickDemo() {
         if (!demo) return
         val track = _state.value.track ?: return
         val now = SystemClock.elapsedRealtime()
-        val clock = Demo.clock(track, now, demoOriginMs)
+        val clock = Demo.clock(track, demoPosition(now), now, playing = !demoPaused)
         this.clock.update(clock, 0L, now)
         _state.value = _state.value.copy(clock = clock)
     }
@@ -129,7 +162,14 @@ internal class WatchRepository private constructor(private val context: Context)
         }
         runCatching {
             val listener = MessageClient.OnMessageReceivedListener { event ->
-                if (event.path == WearPaths.CLOCK) WearCodec.decodeClock(event.data)?.let(::onClock)
+                when (event.path) {
+                    WearPaths.CLOCK -> WearCodec.decodeClock(event.data)?.let(::onClock)
+                    // The phone's answer to a ping, on the command path: its clock, stamped.
+                    WearPaths.COMMAND -> {
+                        val command = WearCodec.decodeCommand(event.data) ?: return@OnMessageReceivedListener
+                        if (command.type == WearCommandType.PONG) onPong(command.arg)
+                    }
+                }
             }
             messageListener = listener
             Wearable.getMessageClient(context).addListener(listener)
@@ -158,16 +198,42 @@ internal class WatchRepository private constructor(private val context: Context)
 
     var romanizationWanted = true
 
+    /** When the last ping left, so its answer can be timed (see [onPong]). */
+    @Volatile private var lastPingSentMs = 0L
+
     fun command(type: WearCommandType, arg: Long = 0L) {
+        // The demo song is the phone here: it answers the transport itself.
+        if (demo) {
+            demoCommand(type, arg, SystemClock.elapsedRealtime())
+            if (type == WearCommandType.SEEK) clock.seekTo(arg, SystemClock.elapsedRealtime())
+            return
+        }
         send(WearCommand(type, arg))
     }
 
-    fun ping() = send(WearCommand(WearCommandType.PING))
+    fun ping() {
+        lastPingSentMs = SystemClock.elapsedRealtime()
+        send(WearCommand(WearCommandType.PING))
+    }
+
+    /** A PONG from the phone: the offset between the two clocks, measured (see ClockSync). */
+    private fun onPong(phoneMs: Long) {
+        val sent = lastPingSentMs
+        if (sent == 0L) return
+        val now = SystemClock.elapsedRealtime()
+        sync.onPong(sent, phoneMs, now)
+        sync.offsetMs?.let { clock.setOffset(it, now) }
+    }
+
+    /** Clears the "command didn't go" note once it has been shown. */
+    fun clearCommandError() {
+        if (_state.value.commandError != null) _state.value = _state.value.copy(commandError = null)
+    }
 
     fun seekTo(positionMs: Long) {
         command(WearCommandType.SEEK, positionMs)
         val now = SystemClock.elapsedRealtime()
-        clock.seekTo(positionMs, now)
+        if (!demo) clock.seekTo(positionMs, now)
     }
 
     private val heartbeat = object : Runnable {
@@ -274,23 +340,24 @@ internal class WatchRepository private constructor(private val context: Context)
 
     private fun loadAsset(asset: Asset?, name: String, deliver: (Bitmap?) -> Unit) {
         val file = File(cacheDir, name)
-        val cached = file.takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
-        if (cached != null && asset == null) {
-            deliver(cached)
-            return
-        }
         if (asset == null) {
+            // A song with no cover of its own must not show the previous song's: the cached
+            // file is only for cold starts (see readCached), not a fallback in session.
+            if (file.exists()) file.delete()
             deliver(null)
             return
         }
-        runCatching {
-            Wearable.getDataClient(context).getFdForAsset(asset).addOnSuccessListener { result ->
-                val bitmap = result.inputStream?.use { BitmapFactory.decodeStream(it) }
-                if (bitmap != null) {
-                    file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-                    deliver(bitmap)
-                }
+        // Decoding, PNG-compressing and writing all happen off the main thread: a song change
+        // used to freeze the screen while they ran.
+        io.launch {
+            val bitmap = runCatching {
+                val result = Tasks.await(Wearable.getDataClient(context).getFdForAsset(asset))
+                result.inputStream?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+            if (bitmap != null) {
+                runCatching { file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) } }
             }
+            main.post { deliver(bitmap) }
         }
     }
 
@@ -322,16 +389,27 @@ internal class WatchRepository private constructor(private val context: Context)
     }
 
     private fun readCached() {
-        runCatching {
-            val track = File(cacheDir, "track").takeIf { it.exists() }?.readBytes()?.let(WearCodec::decodeTrack)
-            val lyrics = File(cacheDir, "lyrics").takeIf { it.exists() }?.readBytes()?.let(WearCodec::decodeLyrics)
-            val cover = File(cacheDir, "cover").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
-            val backdrop = File(cacheDir, "backdrop").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
-            val clock = File(cacheDir, "clock").takeIf { it.exists() }?.readBytes()?.let(WearCodec::decodeClock)
-            _state.value = _state.value.copy(track = track, lyrics = lyrics, clock = clock, cover = cover, backdrop = backdrop)
-            if (clock != null && track?.key == clock.key) {
-                sync.onWallClock(clock, SystemClock.elapsedRealtime(), System.currentTimeMillis())
-                this.clock.update(clock, sync.offsetMs ?: 0L, SystemClock.elapsedRealtime())
+        // Decoding the cached bitmaps is disk plus PNG work: off the main thread, like loadAsset.
+        io.launch {
+            val loaded = runCatching {
+                val track = File(cacheDir, "track").takeIf { it.exists() }?.readBytes()?.let(WearCodec::decodeTrack)
+                val lyrics = File(cacheDir, "lyrics").takeIf { it.exists() }?.readBytes()?.let(WearCodec::decodeLyrics)
+                val cover = File(cacheDir, "cover").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+                val backdrop = File(cacheDir, "backdrop").takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }
+                val clock = File(cacheDir, "clock").takeIf { it.exists() }?.readBytes()?.let(WearCodec::decodeClock)
+                State(track = track, lyrics = lyrics, clock = clock, cover = cover, backdrop = backdrop)
+            }.getOrNull()
+            main.post {
+                if (loaded != null) _state.value = _state.value.copy(
+                    track = loaded.track, lyrics = loaded.lyrics, clock = loaded.clock,
+                    cover = loaded.cover, backdrop = loaded.backdrop,
+                )
+                val clock = loaded?.clock
+                val track = loaded?.track
+                if (clock != null && track?.key == clock.key) {
+                    sync.onWallClock(clock, SystemClock.elapsedRealtime(), System.currentTimeMillis())
+                    this@WatchRepository.clock.update(clock, sync.offsetMs ?: 0L, SystemClock.elapsedRealtime())
+                }
             }
         }
     }

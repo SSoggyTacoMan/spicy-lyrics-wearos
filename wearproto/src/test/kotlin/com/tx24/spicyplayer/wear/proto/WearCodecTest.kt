@@ -41,6 +41,11 @@ class WearCodecTest {
         assertEquals(clock, WearCodec.decodeClock(WearCodec.encodeClock(clock)))
         val command = WearCommand(WearCommandType.SEEK, 42_000, WearCommand.WANTS_ROMANIZATION)
         assertEquals(command, WearCodec.decodeCommand(WearCodec.encodeCommand(command)))
+        // A ping's answer carries the phone's clock; appended last, so old ordinals don't shift.
+        val pong = WearCommand(WearCommandType.PONG, 1_234_567L)
+        assertEquals(pong, WearCodec.decodeCommand(WearCodec.encodeCommand(pong)))
+        assertEquals(WearCommandType.PING.ordinal, 8)
+        assertEquals(WearCommandType.PONG.ordinal, 10)
     }
 
     @Test fun otherVersionReadsAsNull() {

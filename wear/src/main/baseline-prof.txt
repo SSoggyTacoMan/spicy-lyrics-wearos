@@ -1,0 +1,19 @@
+# Baseline profile for the watch app: the classes the first frames run through, so an adb
+# install (which doesn't get Play's profile) still starts precompiled. Class-level rules: the
+# whole class is compiled ahead of first use.
+Lcom/tx24/spicyplayer/wear/WearActivity;
+Lcom/tx24/spicyplayer/wear/ui/WearAppKt;
+Lcom/tx24/spicyplayer/wear/ui/lyrics/LyricsCanvasKt;
+Lcom/tx24/spicyplayer/wear/ui/lyrics/LyricsFrame;
+Lcom/tx24/spicyplayer/wear/ui/lyrics/LyricsLayout;
+Lcom/tx24/spicyplayer/wear/ui/background/KawarpBackdropKt;
+Lcom/tx24/spicyplayer/wear/ui/settings/SettingsScreenKt;
+Lcom/tx24/spicyplayer/wear/data/WatchRepository;
+Lcom/tx24/spicyplayer/wear/settings/WearSettings;
+Lcom/tx24/spicyplayer/wear/anim/WearAnimator;
+Lcom/tx24/spicyplayer/wear/anim/BloomMotion;
+Lcom/tx24/spicyplayer/wear/anim/RippleScroll;
+Lcom/tx24/spicyplayer/wear/anim/ManualScroll;
+Lcom/tx24/spicyplayer/wear/proto/WearTimeline;
+Lcom/tx24/spicyplayer/wear/proto/WatchClock;
+Lcom/tx24/spicyplayer/wear/proto/WearCodec;

@@ -112,12 +112,37 @@ class WearAnimatorTest {
     }
 
     @Test fun `with motion turned off, a word lights in place`() {
-        val rows = listOf(line(0, 0, 2_000, word(0, 1_000)))
-        val pose = WearAnimator().playFor(rows, 500, 4, Motion.None)[0].words[0]
-        assertEquals(1f, pose.scale, 0f)
-        assertEquals(0f, pose.lift, 0f)
-        assertEquals(0f, pose.glow, 0f)
-        assertTrue("fill ${pose.fill}", pose.fill in 20f..80f)
+        val rows = listOf(line(0, 0, 2_000, word(0, 1_000)), line(1, 5_000, 6_000, word(5_000, 5_500)))
+        val animator = WearAnimator()
+        val before = animator.playFor(rows, 500, 4, Motion.None)[0].words[0]
+        assertEquals(1f, before.scale, 0f)
+        assertEquals(0f, before.lift, 0f)
+        assertEquals(0f, before.glow, 0f)
+        // No sweep: the word is lit whole the moment its time comes, not part-way through.
+        assertEquals(100f, before.fill, 0f)
+        // A word still to come stays dark.
+        assertEquals(-50f, animator.playFor(rows, 500, 4, Motion.None)[1].words[0].fill, 0f)
+        // A line does not fade or grow either: full while sung, at rest the rest of the time.
+        assertEquals(1f, animator.playFor(rows, 500, 4, Motion.None)[0].opacity, 0f)
+        assertEquals(1f, animator.playFor(rows, 500, 4, Motion.None)[0].scale, 0f)
+        val later = animator.playFor(rows, 3_000, 4, Motion.None)[0]
+        assertEquals(ElementState.Sung, later.state)
+        assertTrue("opacity ${later.opacity}", later.opacity < 0.5f)
+        assertEquals(1f, later.scale, 0f)
+    }
+
+    @Test fun `the pose list is reused when one is given`() {
+        val rows = List(200) { line(it, it * 4_000L, it * 4_000L + 3_000L, word(it * 4_000L, it * 4_000L + 2_000L)) }
+        val animator = WearAnimator()
+        val out = ArrayList<LinePose>()
+        val first = animator.step(rows, 1_000, 0.016f, Motion.Full, out = out)
+        assertTrue(first === out)
+        assertEquals(rows.size, out.size)
+        val second = animator.step(rows, 1_016, 0.016f, Motion.Full, out = out)
+        assertTrue(second === out)
+        assertEquals(rows.size, out.size)
+        // Rows far from the song share one pose rather than each getting their own.
+        assertTrue(out[100] === out[150])
     }
 
 }

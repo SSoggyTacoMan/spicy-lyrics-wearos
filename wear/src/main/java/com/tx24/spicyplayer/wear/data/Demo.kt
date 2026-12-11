@@ -137,18 +137,25 @@ internal object Demo {
         )
     }
 
-    /** Where the demo song is at watch time [nowMs], starting from [originMs]. */
-    fun clock(track: WearTrack, nowMs: Long, originMs: Long): WearClock {
-        val elapsed = (nowMs - originMs).coerceAtLeast(0L) % durationMs
+    /** The demo song's clock at [positionMs], stamped at watch time [nowMs]. */
+    fun clock(track: WearTrack, positionMs: Long, nowMs: Long, playing: Boolean): WearClock {
         return WearClock(
             key = track.key,
-            positionMs = elapsed,
+            positionMs = positionMs.coerceIn(0L, durationMs),
             atPhoneMs = nowMs,
             phoneWallMs = System.currentTimeMillis(),
             speed = 1f,
-            playing = true,
+            playing = playing,
             canSeek = true,
             seq = nowMs,
         )
     }
+
+    /** The first lead line starting after [positionMs], for the transport's next. */
+    fun nextLineAfter(lyrics: WearLyrics?, positionMs: Long): Long? =
+        lyrics?.lines?.filter { !it.background }?.firstOrNull { it.startMs > positionMs }?.startMs
+
+    /** The lead line sung before [positionMs], for the transport's previous. */
+    fun previousLineBefore(lyrics: WearLyrics?, positionMs: Long): Long? =
+        lyrics?.lines?.filter { !it.background }?.lastOrNull { it.startMs < positionMs - 1_000L }?.startMs
 }

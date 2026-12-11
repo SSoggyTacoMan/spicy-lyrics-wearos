@@ -32,11 +32,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name="com.tx24.spicyplayer.wear.WearSettingsActivity"
-            android:exported="false"
-            android:label="@string/settings" />
-
         <service
             android:name="com.tx24.spicyplayer.wear.data.WatchDataService"
             android:exported="true">

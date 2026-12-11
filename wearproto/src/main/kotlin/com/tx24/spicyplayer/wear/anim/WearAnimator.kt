@@ -101,7 +101,12 @@ class WearAnimator {
     private val restPoses = HashMap<Int, List<WordPose>>()
     private val settledPoses = HashMap<Int, List<WordPose>>()
 
-    /** The poses of [lines] at [positionMs], moved on by [deltaSeconds] since the last frame. */
+    /**
+     * The poses of [lines] at [positionMs], moved on by [deltaSeconds] since the last frame.
+     * [out], when given, is filled in place and returned: a long song's pose list is then reused
+     * every frame instead of being allocated anew, and only the rows near the song get real
+     * poses (the rest share one).
+     */
     fun step(
         lines: List<AnimLine>,
         positionMs: Long,
@@ -110,18 +115,69 @@ class WearAnimator {
         style: AnimStyle = AnimStyle.Spring,
         textPx: Float = 56f,
         fadePrevious: Boolean = true,
+        out: MutableList<LinePose>? = null,
     ): List<LinePose> {
         if (lines !== this.lines || style != this.style) {
             this.lines = lines
             this.style = style
             clear()
         }
+        if (motion == Motion.None) return nonePoses(lines, positionMs, out)
         val dt = deltaSeconds.coerceIn(0f, MAX_STEP_S)
         return if (style == AnimStyle.Bloom) {
-            bloomPoses(lines, positionMs, motion, textPx, fadePrevious)
+            bloomPoses(lines, positionMs, motion, textPx, fadePrevious, out)
         } else {
-            springPoses(lines, positionMs, dt, motion)
+            springPoses(lines, positionMs, dt, motion, out)
         }
+    }
+
+    /**
+     * No motion at all: every element sits at its state's own pose, with nothing eased, lifted
+     * or glowing. Words and whole lines simply light as their time comes.
+     */
+    private fun nonePoses(
+        lines: List<AnimLine>,
+        positionMs: Long,
+        out: MutableList<LinePose>?,
+    ): List<LinePose> {
+        val poses = out ?: ArrayList(lines.size)
+        poses.clear()
+        for (line in lines) {
+            val state = stateAt(positionMs, line.startMs, line.endMs)
+            val active = state == ElementState.Active
+            val rest = if (line.background) REST_BACKGROUND else REST_OPACITY
+            val words = if (line.words.isEmpty()) NO_WORDS else line.words.map { span ->
+                WordPose(
+                    fill = if (positionMs >= span.startMs) 100f else -50f,
+                    scale = 1f,
+                    lift = 0f,
+                    glow = 0f,
+                )
+            }
+            val dots = if (line.dots.isEmpty()) NO_DOTS else line.dots.map { span ->
+                DotPose(
+                    scale = 1f,
+                    lift = 0f,
+                    lit = if (positionMs >= span.endMs) 1f else if (positionMs >= span.startMs) 0.7f else 0.35f,
+                    glow = 0f,
+                )
+            }
+            poses += LinePose(
+                state = state,
+                opacity = if (line.dots.isNotEmpty()) (if (active) 1f else 0f) else if (active) 1f else rest,
+                scale = if (line.dots.isNotEmpty()) (if (active) 1f else 0f) else 1f,
+                blur = 0f,
+                fill = when {
+                    line.lineTimed && state == ElementState.Active -> -50f + 150f * progressAt(positionMs, line.startMs, line.endMs)
+                    state == ElementState.Sung -> 100f
+                    else -> -50f
+                },
+                glow = 0f,
+                words = words,
+                dots = dots,
+            )
+        }
+        return poses
     }
 
     // ── Bloom ──────────────────────────────────────────────────────────────────────────
@@ -136,8 +192,10 @@ class WearAnimator {
         motion: Motion,
         textPx: Float,
         fadePrevious: Boolean,
+        out: MutableList<LinePose>?,
     ): List<LinePose> {
-        val poses = ArrayList<LinePose>(lines.size)
+        val poses = out ?: ArrayList(lines.size)
+        poses.clear()
         val fade = BloomMotion.FADE_EM * textPx
         // Only the rows the screen can show need their words stepped. A long song has hundreds,
         // and doing all of them every frame is most of a watch's frame budget.
@@ -303,7 +361,13 @@ class WearAnimator {
 
     // ── Spring ──────────────────────────────────────────────────────────────────────────
 
-    private fun springPoses(lines: List<AnimLine>, positionMs: Long, dt: Float, motion: Motion): List<LinePose> {
+    private fun springPoses(
+        lines: List<AnimLine>,
+        positionMs: Long,
+        dt: Float,
+        motion: Motion,
+        out: MutableList<LinePose>?,
+    ): List<LinePose> {
         val states = ArrayList<ElementState>(lines.size)
         var activeRow = -1
         for (line in lines) {
@@ -312,7 +376,8 @@ class WearAnimator {
             if (state == ElementState.Active) activeRow = line.row
         }
 
-        val poses = ArrayList<LinePose>(lines.size)
+        val poses = out ?: ArrayList(lines.size)
+        poses.clear()
         val far = LinePose(
             state = ElementState.NotSung,
             opacity = REST_OPACITY,
