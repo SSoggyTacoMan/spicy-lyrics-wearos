@@ -135,7 +135,13 @@ internal class WatchRepository private constructor(private val context: Context)
         if (!demo) return
         val track = _state.value.track ?: return
         val now = SystemClock.elapsedRealtime()
-        val clock = Demo.clock(track, demoPosition(now), now, playing = !demoPaused)
+        val playing = !demoPaused
+        val position = demoPosition(now)
+        val old = _state.value.clock
+        // Paused and unmoved: nothing changes, and a new state every tick would only keep the
+        // screen recomposing (and drawing) for nothing.
+        if (!playing && old != null && old.playing == playing && old.positionMs == position) return
+        val clock = Demo.clock(track, position, now, playing = playing)
         this.clock.update(clock, 0L, now)
         _state.value = _state.value.copy(clock = clock)
     }
@@ -213,7 +219,7 @@ internal class WatchRepository private constructor(private val context: Context)
 
     fun ping() {
         lastPingSentMs = SystemClock.elapsedRealtime()
-        send(WearCommand(WearCommandType.PING))
+        send(WearCommand(WearCommandType.PING), quiet = true)
     }
 
     /** A PONG from the phone: the offset between the two clocks, measured (see ClockSync). */
@@ -266,29 +272,34 @@ internal class WatchRepository private constructor(private val context: Context)
 
     private fun hasCached(): Boolean = File(cacheDir, "track").exists()
 
-    private fun send(command: WearCommand) {
+    private fun send(command: WearCommand, quiet: Boolean = false) {
         val bytes = WearCodec.encodeCommand(command)
         val client = runCatching { Wearable.getMessageClient(context) }.getOrNull() ?: return
         val target = phone
         if (target != null) {
-            client.sendMessage(target.id, WearPaths.COMMAND, bytes).addOnFailureListener { fail(it.message) }
+            client.sendMessage(target.id, WearPaths.COMMAND, bytes).addOnFailureListener { fail(it.message, quiet) }
             return
         }
         // No capability answer yet: every node gets it, and the phone ignores what isn't its own.
         runCatching {
             Wearable.getNodeClient(context).connectedNodes.addOnSuccessListener { nodes ->
-                if (nodes.isEmpty()) fail("The phone isn't connected") else nodes.forEach { node ->
-                    client.sendMessage(node.id, WearPaths.COMMAND, bytes).addOnFailureListener { fail(it.message) }
+                if (nodes.isEmpty()) fail("The phone isn't connected", quiet) else nodes.forEach { node ->
+                    client.sendMessage(node.id, WearPaths.COMMAND, bytes).addOnFailureListener { fail(it.message, quiet) }
                 }
-            }.addOnFailureListener { fail(it.message) }
+            }.addOnFailureListener { fail(it.message, quiet) }
         }
     }
 
-    private fun fail(message: String?) {
+    private fun fail(message: String?, quiet: Boolean = false) {
+        // A heartbeat that doesn't come back is normal, not an error worth a toast: without an
+        // answer the clock just falls back to the wall clocks.
+        if (quiet) return
         main.post { _state.value = _state.value.copy(commandError = message) }
     }
 
     private fun onData(events: DataEventBuffer) {
+        // While the demo song runs, the Data Layer (a stale song, a clock) must not take the screen.
+        if (demo) return
         for (event in events) {
             val path = event.dataItem.uri.path ?: continue
             if (event.type == DataEvent.TYPE_DELETED) continue
@@ -325,6 +336,7 @@ internal class WatchRepository private constructor(private val context: Context)
     }
 
     private fun onClock(clock: WearClock) {
+        if (demo) return
         val current = _state.value
         if (current.track?.key != clock.key) {
             // The clock for a song that isn't the one shown (yet): the song's DataItem may follow.
@@ -400,6 +412,7 @@ internal class WatchRepository private constructor(private val context: Context)
                 State(track = track, lyrics = lyrics, clock = clock, cover = cover, backdrop = backdrop)
             }.getOrNull()
             main.post {
+                if (demo) return@post
                 if (loaded != null) _state.value = _state.value.copy(
                     track = loaded.track, lyrics = loaded.lyrics, clock = loaded.clock,
                     cover = loaded.cover, backdrop = loaded.backdrop,

@@ -75,7 +75,10 @@ internal fun SongBackdrop(
     timeNs: () -> Long,
     modifier: Modifier = Modifier,
 ) {
-    val renderer = remember { KawarpRenderer() }
+    // RuntimeShader needs Android 13+; on older watches the blurred still is drawn instead.
+    val renderer = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) KawarpRenderer() else null
+    }
     val still = if (style == BackgroundStyle.Kawarp) backdrop ?: cover else null
     // A software canvas (an emulator without a GPU, a screenshot) can't run a RuntimeShader.
     val hardware = LocalView.current.isHardwareAccelerated
@@ -122,7 +125,9 @@ internal fun SongBackdrop(
                     // setting is off.
                     val p = paint
                     val blend = if (previous != null) ((nanos - blendStartNs) / (CROSSFADE_MS * 1_000_000f)).coerceIn(0f, 1f) else 0f
-                    val warped = motion && p != null && renderer.draw(this, p, seconds, blend, motion = true)
+                    val warped = motion && p != null &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        renderer?.draw(this, p, seconds, blend, motion = true) == true
                     when {
                         warped -> Unit
                         still != null -> drawHeldStill(still, seconds, motion, zoom = 1.12f, turn = 1.2f)

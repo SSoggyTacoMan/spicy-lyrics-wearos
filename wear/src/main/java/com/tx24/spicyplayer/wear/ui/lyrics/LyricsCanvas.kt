@@ -92,6 +92,8 @@ internal fun LyricsCanvas(
     onSeek: (Long) -> Unit,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
+    /** False when another page has the crown (the song page turns it into phone volume). */
+    rotaryActive: () -> Boolean = { true },
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalWatchMetrics.current
@@ -124,6 +126,7 @@ internal fun LyricsCanvas(
                 frame.viewport = it.height.toFloat()
             }
             .onRotaryScrollEvent { event ->
+                if (!rotaryActive()) return@onRotaryScrollEvent false
                 // The crown scrolls with momentum, snaps to lines, and ticks as it crosses them.
                 frame.manual.onScroll(event.verticalScrollPixels, frame.nowMs)
                 val row = frame.manual.crossedRow(layout.rows.size, { focusFor(layout, it) })

@@ -42,9 +42,10 @@ class WearActivity : ComponentActivity() {
         repository = repo
         val settings = WearSettings.of(this)
         repo.romanizationWanted = settings.romanizationMode != com.tx24.spicyplayer.wear.settings.RomanizationMode.Off
-        repo.start()
-        // Debug builds: `adb shell am start -a com.tx24.spicyplayer.wear.DEMO` shows a made-up song.
+        // The demo before start(): start() skips the cached song while the demo runs, so the cache
+        // (read asynchronously) can't land on top of the made-up one.
         if (intent?.action == ACTION_DEMO) repo.startDemo()
+        repo.start()
 
         ambientObserver = AmbientLifecycleObserver(
             this,

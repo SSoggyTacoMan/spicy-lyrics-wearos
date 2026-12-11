@@ -16,9 +16,12 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -51,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
@@ -84,6 +88,7 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.tx24.spicyplayer.wear.BuildConfig
 import com.tx24.spicyplayer.wear.anim.AnimStyle
 import com.tx24.spicyplayer.wear.anim.Motion
+import com.tx24.spicyplayer.wear.anim.RotaryDetent
 import com.tx24.spicyplayer.wear.data.WatchRepository
 import com.tx24.spicyplayer.wear.proto.WearCommandType
 import com.tx24.spicyplayer.wear.proto.WearStatus
@@ -202,9 +207,15 @@ private fun LyricsScreen(
     // Measured off the main thread: every line and word at once used to freeze a song change.
     var layout by remember { mutableStateOf<LyricsLayout?>(null) }
     LaunchedEffect(timeline, state.lyrics?.key, fontSize, settings.alignment, settings.lineSpacing, settings.interludeDots, settings.romanizationMode, settings.translationMode, settings.backgroundVocals, widthPx) {
+        // No lyrics yet (no phone, demo not started): nothing to measure, and no layout to draw.
+        val tl = timeline
+        if (tl == null) {
+            layout = null
+            return@LaunchedEffect
+        }
         val built = withContext(Dispatchers.Default) {
             LyricsLayout(
-                timeline = timeline!!,
+                timeline = tl,
                 measurer = measurer,
                 columnPx = widthPx,
                 fontSize = fontSize,
@@ -276,19 +287,34 @@ private fun LyricsScreen(
     AppScaffold(timeText = {}) {
         val pager = rememberPagerState(pageCount = { 2 })
         val scope = rememberCoroutineScope()
+        // On the song page the crown turns the phone's volume, one step per detent.
+        val volumeDetent = remember { RotaryDetent() }
         // No page dots: they'd sit on the last line of the lyrics.
         HorizontalPagerScaffold(pagerState = pager, pageIndicator = null) {
             HorizontalPager(
                 state = pager,
                 flingBehavior = PagerDefaults.snapFlingBehavior(state = pager),
                 rotaryScrollableBehavior = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onRotaryScrollEvent { event ->
+                        if (pager.currentPage != 1) return@onRotaryScrollEvent false
+                        val steps = volumeDetent.add(event.verticalScrollPixels)
+                        if (steps != 0) {
+                            repeat(kotlin.math.abs(steps)) {
+                                if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                repository.command(if (steps > 0) WearCommandType.VOLUME_UP else WearCommandType.VOLUME_DOWN)
+                            }
+                        }
+                        steps != 0
+                    },
             ) { page ->
                 when (page) {
                     0 -> LyricsPage(
                         state, repository, settings, ambient, frame, layout, timeline, showsLyrics,
                         fontSize, positionProvider, { backdropNs }, secVersion,
                         controls, open, lyricAlpha,
+                        rotaryActive = { pager.currentPage == 0 },
                         onControls = { controls = it },
                         onOpenSettings = onOpenSettings,
                     )
@@ -320,6 +346,7 @@ private fun LyricsPage(
     controls: Boolean,
     open: Float,
     lyricAlpha: Float,
+    rotaryActive: () -> Boolean,
     onControls: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
@@ -370,11 +397,11 @@ private fun LyricsPage(
                 onSeek = { target -> if (settings.tapToSeek) repository.seekTo(target) },
                 onTap = { onControls(true) },
                 onLongPress = onOpenSettings,
+                rotaryActive = rotaryActive,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = lyricAlpha },
             )
             else -> Notice(
                 state, ambient, metrics, askNote,
-                onSettings = onOpenSettings,
                 onAsk = {
                     askNote = if (state.connected) "Asking the phone…" else "Looking for the phone…"
                     repository.askForState()
@@ -821,19 +848,18 @@ private fun Notice(
     ambient: Boolean,
     metrics: com.tx24.spicyplayer.wear.ui.theme.WatchMetrics,
     askNote: String?,
-    onSettings: () -> Unit,
     onAsk: () -> Unit,
     onDemo: (() -> Unit)? = null,
 ) {
     val track = state.track
     val (title, body) = when {
         state.lyrics?.status == WearStatus.NO_ACCESS -> "Allow notification access" to
-            "Open Spicy Lyrics on your phone and let it see what's playing; then the lyrics come here."
+            "Let Spicy Lyrics on your phone see what's playing; then the lyrics come here."
         track == null && !state.connected -> "No phone yet" to
             if (state.phoneKnown) {
                 "The phone app is there but isn't answering. Open it once, then tap Ask again."
             } else {
-                "Open Spicy Lyrics on your phone. The watch and the phone need the same build (both debug or both release)."
+                "Open Spicy Lyrics on your phone — both apps must be the same build."
             }
         track == null -> "Play something" to "The lyrics follow whatever plays on your phone."
         state.lyrics?.status == WearStatus.NO_SONG_INFO -> "The player doesn't name the song" to "Skip to the next one and back."
@@ -844,21 +870,26 @@ private fun Notice(
         !state.lyricsMatch -> "Getting the lyrics" to track.title
         else -> "Play something" to ""
     }
+    // Scrollable with a centring weight on each side: on a 192dp screen the buttons are reachable
+    // by a drag instead of being clipped off the circle.
     Column(
-        Modifier.fillMaxSize().padding(horizontal = metrics.diameterDp.dp * 0.115f),
-        verticalArrangement = Arrangement.Center,
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = metrics.diameterDp.dp * 0.115f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Spacer(Modifier.weight(1f))
         // A quiet mark above the words, so the screen reads as ours rather than an error.
         Box(
             Modifier
-                .size(44.dp)
+                .size(36.dp)
                 .background(LocalAccent.current.copy(alpha = 0.16f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Glyphs.Note, contentDescription = null, tint = LocalAccent.current, modifier = Modifier.size(22.dp))
+            Icon(Glyphs.Note, contentDescription = null, tint = LocalAccent.current, modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = title,
             color = Color.White,
@@ -882,7 +913,13 @@ private fun Notice(
         }
         if (!ambient) {
             Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // A row that wraps, so on a 192dp screen the demo button drops to its own line
+            // instead of pushing the others off the circle.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 if (onDemo != null) {
                     Button(
                         onClick = onDemo,
@@ -890,8 +927,7 @@ private fun Notice(
                             containerColor = LocalAccent.current,
                             contentColor = Color.Black,
                         ),
-                    ) { Text("See a demo song", style = MaterialTheme.typography.labelMedium) }
-                    Spacer(Modifier.width(6.dp))
+                    ) { Text("Demo song", style = MaterialTheme.typography.labelMedium) }
                 }
                 Button(
                     onClick = onAsk,
@@ -900,12 +936,9 @@ private fun Notice(
                         contentColor = WearColors.Text,
                     ),
                 ) { Text("Ask", style = MaterialTheme.typography.labelMedium) }
-                Spacer(Modifier.width(6.dp))
-                IconButton(onClick = onSettings, modifier = Modifier.size(38.dp)) {
-                    Icon(Glyphs.Settings, contentDescription = "Settings", tint = WearColors.TextDim, modifier = Modifier.size(20.dp))
-                }
             }
         }
+        Spacer(Modifier.weight(1f))
     }
 }
 
