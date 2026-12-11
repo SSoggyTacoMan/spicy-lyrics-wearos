@@ -25,14 +25,18 @@ phone, with the transport on the wrist. The phone does the looking up; the watch
 | `/spicy/track` | DataItem | the song, its cover, and the blurred cover the watch's background shader samples | a new song, or a new cover |
 | `/spicy/lyrics` | DataItem | the lines, word times included, and the credit | the lyrics arrive or change |
 | `/spicy/clock` | DataItem + Message | position, speed and playing | play, pause, seek, and while the watch is open |
-| `/spicy/cmd` | Message | play/pause, next, previous, seek, hello, bye, ping | from the watch |
+| `/spicy/cmd` | Message | play/pause, next, previous, seek, volume up/down, hello, bye, ping — and the phone answers ping with pong | from the watch (pong from the phone) |
 
 DataItems wait for the watch when it isn't connected, so the tile and the next launch open on
 the last song. Messages aren't queued: a stale clock is worse than none.
 
 **Time.** The phone stamps every clock payload with its wall clock. The watch reads the song's
-position from that stamp and its own clock, so Bluetooth delays don't shift the lyrics. A new
-position that disagrees by less than 400 ms is eased in over 350 ms rather than jumped to.
+position from that stamp and its own clock, so Bluetooth delays don't shift the lyrics. The watch
+also pings every 30 s and the phone answers with pong stamped with its `elapsedRealtime`; the
+shortest round trip among the last few pings wins and measures the offset between the two clocks
+(`ClockSync.onPong`), so timing doesn't rely on the wall clocks alone. Until a ping has answered,
+the offset comes from the wall clocks. A new position that disagrees by less than 400 ms is eased
+in over 350 ms rather than jumped to.
 
 **Nothing runs for no one.** The bridge is silent until the watch app says hello (or a watch
 with it is found); the phone's holder follows the player only while a lyric widget is placed or
@@ -84,13 +88,20 @@ The watch app is not standalone: it needs the phone app with notification access
 - A long line is measured at full size and stepped down until it needs no more than two rows,
   rather than becoming a page of text.
 - Breaks in the singing show three dots that fill in turn and close away before the next line.
-- The crown or a drag scrolls the lyrics; after four seconds they return to the song. While
-  browsing, a tap on a line seeks there; any other tap opens the transport.
+- The crown or a drag scrolls the lyrics, with momentum, snapping to lines and ticking haptically as
+  it crosses them; the scroll is bounded by the first and last lines, so it can't leave the song,
+  and after four seconds the lyrics return to the line being sung. While browsing, a tap on a line
+  seeks there; any other tap opens the transport.
 - The transport is a ring around the edge with the song's progress on it; dragging round the ring
   seeks and shows a thumb and the target time. Only a touch that starts on the ring scrubs, so
-  the buttons and the pages behind keep their own taps. Inside it: the song's name, one meta line
-  (artist and time), and previous / play / next. A tap closes it, a long press opens the settings
-  — the same long press the lyrics take.
+  the buttons and the pages behind keep their own taps. Inside it: the cover, the song's name, one
+  meta line (artist and time), and previous / play / next, each with a press bounce. It opens with
+  a spring scale and fade over the lyrics, and closes after nine seconds. A tap closes it, a long
+  press opens the settings — the same long press the lyrics take. The second page of the pager is
+  the same transport full-screen; there the crown turns the phone's volume (one step per detent).
+- A failed command (or no phone to send it to) says so in a short line at the bottom for a few
+  seconds instead of failing silently; a heartbeat ping that isn't answered is not an error and
+  says nothing.
 - Ambient (wrist down) shows the current line plain white on black.
 
 The background is the phone's Kawarp shader, run on the watch from the blurred cover the phone
@@ -112,13 +123,17 @@ The rows below the line set off 25, 44, 56 and 63 ms after it, one after another
 bends into place rather than sliding as a block, and the move may begin up to its own length
 before the line starts, so the words arrive with the voice.
 
-**What keeps it smooth.** The background shader redraws at 24 fps, not 60: the warp is slow enough
-that it looks the same and leaves the frame budget to the words. Its shade — the dim, the vignette
-and the bed under the words — is a layer of its own that only repaints when the screen changes,
-not with the warp. A paused, settled screen stops
-drawing altogether and only checks the position a few times a second. And if frames keep taking
-longer than a frame's worth (over 21 ms for forty-five in a row), the halos switch themselves off
-until the watch catches up — the lyrics stay, the glow goes.
+**What keeps it smooth.** One frame clock drives the lyrics, the background and the transport's
+ring: nothing recomposes per frame (the position is passed as a `() -> Long` and read only in
+draw blocks, and the time text updates once a second), and the whole-song layout is measured off
+the main thread. The background shader draws into a layer a third of the screen and scales it up,
+redrawing at 24 fps; its shade — the dim, the vignette and the bed under the words — is a layer of
+its own that only repaints when the screen changes. A paused, settled screen stops drawing
+altogether — zero frames in ten seconds while paused — and only checks the position a few times a
+second. And if frames keep taking longer than a frame's worth (over 21 ms for forty-five in a row),
+the halos switch themselves off until the watch catches up — the lyrics stay, the glow goes.
+There's a baseline profile in the APK, so `adb install` gets the precompiled classes; finish with
+`adb shell cmd package compile -m speed -f <pkg>`.
 
 ## Where the music comes from
 
@@ -134,9 +149,11 @@ player are being followed, and says so in as many words.
 
 ## Settings
 
-Settings are **on the watch** (the gear in the transport, or a long press on the lyrics). Values
-are Compose state as well as preferences, so a change redraws the lyrics screen behind the
-settings screen immediately; they live in one `WearSettings` instance shared by both activities.
+Settings are **on the watch** (the gear in the transport, or a long press on the lyrics), in the
+same activity as the lyrics — a navigation destination, not a second activity — so opening them
+doesn't tell the phone the watch has gone. Values are Compose state as well as preferences, so a
+change redraws the lyrics behind the settings immediately; they live in one `WearSettings`
+instance. The lyrics group has a live preview at the top.
 
 - **Lyrics**: text size (Small to Giant), line width (Narrow / Normal / Wide), line spacing,
   lines on screen (one / three / five), alignment.
@@ -145,8 +162,14 @@ settings screen immediately; they live in one `WearSettings` instance shared by 
 - **Words**: romanization (off / under each line / replace the line), translation (off / under),
   background vocals.
 - **Background**: Kawarp, still cover, song colours or black; dim; moving background.
-- **Timing**: lyric delay, tap a line to seek, keep the screen on, haptics.
-- **Phone**: connection state, ask the phone again, reset the settings.
+- **Timing**: lyric delay as a −/+ stepper (50 ms taps, both directions), tap a line to seek,
+  keep the screen on, haptics.
+- **Phone**: connection state, ask the phone again (with a "Asking the phone…" / "Looking for the
+  phone…" note), reset the settings.
+
+Empty and error states say what to do in one short sentence and their buttons fit a 192dp screen
+(the column scrolls if it still doesn't fit). "Distance blur" blurs lines by their distance from
+the sung one.
 
 ## Which build talks to which
 
@@ -160,11 +183,14 @@ however long it waits. Install both halves from the same source and variant.
 
 `adb shell am start -a com.tx24.spicyplayer.wear.DEMO -n com.tx24.spicyplayer.next.debug/com.tx24.spicyplayer.wear.WearActivity`
 opens a made-up song (`Demo.kt`) in debug and profile builds, for looking at the screen with no
-phone. The demo also supplies a cover, so the background shader has something to warp.
+phone. The demo also supplies a cover, so the background shader has something to warp, and it
+answers the transport (play/pause, seek, next, previous) itself; while the demo runs, Data Layer
+updates and the cached song don't overwrite it.
 
 `:wear:assembleProfile` is the release code with the demo song enabled and the debug key, which
-is how to measure the renderer without a phone. On the `wear6` emulator (454×454, host GPU) it
-runs at about 60 fps with low single-digit jank; the debug build is about 55–60 fps. The
+is how to measure the renderer without a phone. On the `wear6` emulator (454×454, host GPU
+Metal) it renders the lyrics at about 56 fps with ~1.4% janky frames (90th percentile 26 ms), the
+transport at ~57 fps with ~4% janky, and renders **0 frames in 10 s while paused**. The
 emulator's software renderer cannot run a `RuntimeShader`, so it takes the blurred-still fallback
 and is not a guide to a real watch's GPU.
 
@@ -173,7 +199,8 @@ Debug builds send nothing to analytics, and the bridge logs under `SpicyWear`.
 ## Not done yet
 
 - The live tile and the watch-face complication read what the phone last sent and refresh on
-  their own schedule (a tile cannot animate per word).
+  their own schedule (a tile cannot animate per word); the tile shows the current line, the
+  complication the song's progress as a ranged value.
 - Standalone playback on the watch (Spotify offline, for example) has no phone media session to
   follow.
 - The Kawarp fallback on pre-Android-13 watches is a drifting still, not the warp.
