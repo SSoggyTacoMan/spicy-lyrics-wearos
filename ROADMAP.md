@@ -307,7 +307,8 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
 
 - [ ] Ongoing activity so the app is one tap from the watch face while music plays.
 - [ ] Tile: play/pause action, cover, and a fresher current line (refresh on song change today).
-- [ ] Complication: monochromatic + ranged (progress) variants.
+- [x] Complication: monochromatic (the app's mark) and ranged (song progress) variants, advertised
+      in the manifest alongside the text types.
 - [ ] Swipe-to-dismiss from the lyrics page (currently the pager owns horizontal swipes).
 - [x] Seek by tapping a line **without** browsing first — a tap on a line that isn't the one
       being sung seeks there; the song's own line still opens the transport.
