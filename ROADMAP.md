@@ -312,6 +312,15 @@ a minute after the last heartbeat.
 - Final full CI check of the pass: 914 tests, 0 failures; `:wear:assembleDebug`, both lint tasks
   and both APKs build clean.
 
+### 3.17 Tenth pass (resume)
+
+- **Fix:** swipe-dismiss fires only on *rightward* swipes — leftward on the first page is the
+  pager's gesture to the song page and could have closed the app mid-swipe.
+- **Demo** has translations on more lines, the held word included, so translation Replace is
+  visible mid-song in debug builds.
+- **Delight:** a soft `SegmentTick` as each line is reached while playing (off with Haptics);
+  ambient stays silent. `:wear:assembleProfile` and `:wear:assembleRelease` re-verified clean.
+
 ### 3.12 Fourth pass
 
 - **No-timing demo** (`DEMO_STATIC` / "Demo, no timing" button) with a romanization and a
