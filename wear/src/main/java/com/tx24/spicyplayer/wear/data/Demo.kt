@@ -25,7 +25,7 @@ import com.tx24.spicyplayer.wear.proto.WearWord
 internal object Demo {
     private const val SONG = "Midnight City (Demo)"
 
-    private data class Spec(val startMs: Long, val text: String, val background: String? = null, val opposite: Boolean = false)
+    private data class Spec(val startMs: Long, val text: String, val background: String? = null, val opposite: Boolean = false, val translation: String? = null)
 
     private val specs = listOf(
         Spec(2_400, "Waiting in a car, waiting for a ride in the dark"),
@@ -33,14 +33,14 @@ internal object Demo {
         Spec(10_600, "Waiting in a car, waiting for a ride in the dark"),
         Spec(15_400, "Drinking in the lights, the shadows start to bite"),
         Spec(19_200, "Midnight city", background = "(the city, the city)", opposite = true),
-        Spec(24_000, "Where the streets all seem to glow"),
+        Spec(24_000, "Where the streets all seem to glow", translation = "Où les rues semblent briller"),
         Spec(29_500, "I've been waiting", background = "(ooh, ooh)"),
         Spec(36_000, "for the night to take me home"),
         Spec(42_500, "Midnight city, don't you let me go"),
         Spec(48_000, "Every light a promise, every promise", background = "(hold on)"),
         Spec(54_000, "keeps me walking on"),
-        Spec(61_000, "Midni-i-i-ight", opposite = false),
-        Spec(68_000, "City lights are calling out my name"),
+        Spec(61_000, "Midni-i-i-ight", opposite = false, translation = "Mi-nui-i-i-t"),
+        Spec(68_000, "City lights are calling out my name", translation = "Les lumières m'appellent"),
         Spec(74_000, "and I'm still here", background = "(still here, still here)", opposite = true),
     )
 
@@ -102,7 +102,7 @@ internal object Demo {
                 },
                 background = false,
                 opposite = spec.opposite,
-                translation = if (spec.text.startsWith("Midnight city")) "La ville de minuit" else null,
+                translation = spec.translation ?: if (spec.text.startsWith("Midnight city")) "La ville de minuit" else null,
             )
         },
         credit = WearCredit(provider = "Spicy Lyrics", source = "Spicy Lyrics", maker = "demo", uploader = "demo"),
