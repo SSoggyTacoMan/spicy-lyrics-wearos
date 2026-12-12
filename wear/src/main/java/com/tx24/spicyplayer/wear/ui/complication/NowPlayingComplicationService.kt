@@ -20,6 +20,8 @@ import androidx.wear.watchface.complications.datasource.SuspendingComplicationDa
 import com.tx24.spicyplayer.wear.R
 import com.tx24.spicyplayer.wear.WearActivity
 import com.tx24.spicyplayer.wear.data.WatchRepository
+import com.tx24.spicyplayer.wear.settings.TranslationMode
+import com.tx24.spicyplayer.wear.settings.WearSettings
 
 /**
  * The song on the watch face: its name, and the line being sung where the watch face has room.
@@ -48,7 +50,14 @@ class NowPlayingComplicationService : SuspendingComplicationDataSourceService() 
             } else {
                 timeline.rows.filterIsInstance<com.tx24.spicyplayer.wear.proto.WearTimeline.Vocal>().firstOrNull()
             }
-            row?.lead?.words?.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }?.trim()
+            // The same text the lyrics screen draws, translation included when it replaces.
+            row?.lead?.let { lead ->
+                if (WearSettings.of(this).translationMode == TranslationMode.Replace && !lead.translation.isNullOrBlank()) {
+                    lead.translation!!.trim()
+                } else {
+                    lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim()
+                }
+            }
         } else null
         return build(request.complicationType, track.title, track.artist, line, progress)
     }
