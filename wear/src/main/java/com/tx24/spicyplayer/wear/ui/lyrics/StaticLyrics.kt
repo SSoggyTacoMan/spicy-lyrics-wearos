@@ -3,6 +3,7 @@ package com.tx24.spicyplayer.wear.ui.lyrics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -69,6 +70,8 @@ internal fun StaticLyrics(
     // middle of the circle.
     val gap = with(density) { (fontSize * lineSpacing.scale * GAP_EM).toDp() }
     val cap = diameterDp.dp * 0.34f
+    // The duet partner's line leans to one side, as on the synced screen and the phone.
+    val lean = if (alignment == LyricAlignment.End) -diameterDp.dp * 0.06f else diameterDp.dp * 0.06f
     Column(
         modifier
             .verticalScroll(scroll)
@@ -84,10 +87,10 @@ internal fun StaticLyrics(
         Spacer(Modifier.height(cap))
         for (row in timeline.rows) {
             val vocal = row as? WearTimeline.Vocal ?: continue
-            StaticLine(vocal.lead, fontSize, gap, romanization, translation, tint, textAlign, background = false)
+            StaticLine(vocal.lead, fontSize, gap, romanization, translation, tint, textAlign, lean, background = false)
             if (backgroundVocals) {
                 for (background in vocal.background) {
-                    StaticLine(background, fontSize * BACKGROUND_SCALE, gap, romanization, translation, tint, textAlign, background = true)
+                    StaticLine(background, fontSize * BACKGROUND_SCALE, gap, romanization, translation, tint, textAlign, lean, background = true)
                 }
             }
         }
@@ -104,9 +107,11 @@ private fun StaticLine(
     translation: TranslationMode,
     tint: Color,
     textAlign: TextAlign,
+    lean: androidx.compose.ui.unit.Dp,
     background: Boolean,
 ) {
     val colour = if (line.opposite) tint else Color.White
+    val leanModifier = Modifier.offset(x = if (line.opposite) lean else 0.dp)
     Text(
         text = lineText(line, romanization),
         color = colour.copy(alpha = if (background) 0.55f else 0.92f),
@@ -115,6 +120,7 @@ private fun StaticLine(
         fontWeight = if (background) FontWeight.SemiBold else FontWeight.Bold,
         textAlign = textAlign,
         lineHeight = fontSize * LINE_HEIGHT,
+        modifier = leanModifier,
     )
     // What hangs under the line: its romanization, then a translation, quiet under the words.
     val under = when {
@@ -131,6 +137,7 @@ private fun StaticLine(
             fontWeight = FontWeight.Medium,
             textAlign = textAlign,
             lineHeight = fontSize * UNDER_SCALE * LINE_HEIGHT,
+            modifier = leanModifier,
         )
     }
     Spacer(Modifier.height(gap))

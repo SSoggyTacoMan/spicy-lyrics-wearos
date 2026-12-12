@@ -188,6 +188,12 @@ internal fun LyricsCanvas(
             fadePx = with(density) { metrics.edgeFadeDp.dp.toPx() },
             distanceBlur = distanceBlur,
             fadePrevious = fadePrevious,
+            // The duet partner's line leans away from the other voice, as the phone's duet
+            // columns do: the two read apart instead of over each other.
+            duetInset = when (alignment) {
+                Alignment.End -> -textWidth * DUET_INSET
+                else -> textWidth * DUET_INSET
+            },
             browsing = frame.browsing,
             metrics = metrics,
         )
@@ -214,6 +220,8 @@ private fun DrawScope.drawRows(
     fadePx: Float,
     distanceBlur: Boolean,
     fadePrevious: Boolean,
+    /** How far the duet partner's line leans to one side, signed for the alignment. */
+    duetInset: Float,
     /** The lyrics are being scrolled by hand, so the song's row may not be the one on screen. */
     browsing: Boolean,
     metrics: WatchMetrics,
@@ -281,6 +289,7 @@ private fun DrawScope.drawRows(
                             style = style,
                             blur = blur * (row.lead.fontSizePx / REFERENCE_TEXT_PX),
                             fadePrevious = fadePrevious,
+                            duetInset = duetInset,
                         )
                         var under = row.lead.heightPx
                         for (background in row.background) {
@@ -289,6 +298,7 @@ private fun DrawScope.drawRows(
                                     background, poses.getOrNull(background.stateIndex), left, textWidth,
                                     effects, tint, fade, style = style, blur = 0f,
                                     fadePrevious = fadePrevious,
+                                    duetInset = duetInset,
                                 )
                             }
                             under += background.heightPx
@@ -323,11 +333,16 @@ private fun DrawScope.drawLyricLine(
     style: AnimStyle,
     blur: Float,
     fadePrevious: Boolean,
+    duetInset: Float = 0f,
 ) {
     if (pose == null) return
     val layout = line.lit
-    // The text's box sits centred in the column, as it always has, whatever the alignment.
-    val x = left + (textWidth - layout.size.width) / 2f
+    // The text's box sits centred in the column, as it always has, whatever the alignment —
+    // except the duet partner's line, which leans to its side.
+    val centred = left + (textWidth - layout.size.width) / 2f
+    val x = if (line.opposite) {
+        (centred + duetInset).coerceIn(left, left + textWidth - layout.size.width)
+    } else centred
     val top = line.fontSizePx * TOP_GAP
     val active = pose.state == ElementState.Active
     val colour = if (line.opposite) tint else Color.White
@@ -588,3 +603,5 @@ private const val INACTIVE_BACKGROUND = 0.26f
 /** Distance blur per row away from the song, in the units of a 56 px line. */
 private const val BLUR_STEP = 1.1f
 private const val MAX_BLUR = 6.83125f
+/** How far the duet partner's line leans to its side, as a share of the column's width. */
+private const val DUET_INSET = 0.12f
