@@ -249,6 +249,17 @@ a minute after the last heartbeat.
 - **Now page shows the clock's health** (measured ping RTT vs wall-clock fallback).
 - Cleanup: dead `lastClockSeq`/`RESUME_AFTER_MS`/`near` removed; one HELLO per app open.
 
+### 3.11 Third pass
+
+- **Ongoing activity** while the app is open and a song plays (watch face lists the app; removed on
+  stop; POST_NOTIFICATIONS asked on open).
+- **TalkBack reads the sung line** as a content description, updated only on line change; static
+  lyrics announce the whole song.
+- **Transport auto-close restarts on a touch** (scrub, buttons, sync nudge) instead of closing
+  mid-interaction.
+- **Font setting** on the watch: Bundled (Spicy) or System typeface, preview included.
+- Fix: per-letter draw keeps each letter's row offset for wrapped held words.
+
 ---
 
 ## 5. Verification matrix
@@ -348,7 +359,8 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
 
 ### Backlog (not scheduled)
 
-- Fonts: the phone offers a custom lyrics font; the watch bundles one family.
+- Fonts: the phone offers a custom lyrics font; the watch now offers Bundled/System (a custom
+  font file would have to travel the wire as an asset).
 - RTL and complex scripts on the watch.
 - Multi-language romanization policy per script.
 - Phone-side preview of what the watch will show.

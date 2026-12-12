@@ -165,7 +165,8 @@ change redraws the lyrics behind the settings immediately; they live in one `Wea
 instance. The lyrics group has a live preview at the top.
 
 - **Lyrics**: text size (Small to Giant), line width (Narrow / Normal / Wide), line spacing,
-  lines on screen (one / three / five), alignment.
+  lines on screen (one / three / five), alignment, font (the bundled Spicy face or the watch's
+  own).
 - **Motion**: Bloom or Spring, amount (Full / Lite / Off), glow, distance blur, fade sung lines,
   break dots.
 - **Words**: romanization (off / under each line / replace the line), translation (off / under),
