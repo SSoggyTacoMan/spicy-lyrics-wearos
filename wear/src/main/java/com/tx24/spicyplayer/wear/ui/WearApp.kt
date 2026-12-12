@@ -230,7 +230,7 @@ private fun LyricsScreen(
     }
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(repository, settings, ambient, frame, layout, controls) {
-        runLyricsFrames(clock, repository, settings, ambient, staticPage, frame, layout, controls, motion, haptic)
+        runLyricsFrames(clock, repository, settings, ambient, staticPage, frame, layout, controls, motion, haptic, state.clock?.playing == true)
     }
     // The transport closes itself after nine seconds idle; a touch on it restarts the clock.
     var lastInteractMs by remember { mutableLongStateOf(0L) }
@@ -320,12 +320,12 @@ private class LyricsClock {
         } else ""
     }
 
-    /** Updates the sung line only when [row] changes, so the loop doesn't rebuild the text every frame. */
-    fun sing(layout: LyricsLayout, row: Int) {
-        if (row != sungRow) {
-            sungRow = row
-            sungLine.value = lineTextAt(layout, row)
-        }
+    /** Updates the sung line only when [row] changes, so the loop doesn't rebuild the text every frame. Returns whether it changed. */
+    fun sing(layout: LyricsLayout, row: Int): Boolean {
+        if (row == sungRow) return false
+        sungRow = row
+        sungLine.value = lineTextAt(layout, row)
+        return true
     }
 
     /** Bumps the seconds version when the clock's second changes, so the transport redraws once a second. */
@@ -350,6 +350,7 @@ private suspend fun runLyricsFrames(
     controls: Boolean,
     motion: Motion,
     haptic: HapticFeedback,
+    playing: Boolean,
 ) {
     while (true) {
         val l = layout
@@ -362,7 +363,7 @@ private suspend fun runLyricsFrames(
                 frame.wakeIfMoved(currentPosition(repository, settings))
             }
             else -> withFrameNanos { nanos ->
-                frameStep(clock, repository, settings, frame, l, controls, motion, haptic, nanos)
+                frameStep(clock, repository, settings, frame, l, controls, motion, haptic, playing, nanos)
             }
         }
     }
@@ -399,6 +400,7 @@ private fun frameStep(
     controls: Boolean,
     motion: Motion,
     haptic: HapticFeedback,
+    playing: Boolean,
     nanos: Long,
 ) {
     val position = currentPosition(repository, settings)
@@ -407,7 +409,11 @@ private fun frameStep(
         frame.tickChrome(nanos / 1_000_000)
     } else {
         val snapped = frame.tick(layout, position, nanos / 1_000_000, motion, settings.fadePrevious)
-        clock.sing(layout, activeRow(layout, frame.poses, position))
+        val row = activeRow(layout, frame.poses, position)
+        // A soft tick as each line is reached while playing, so the lyrics' pace is felt as well as seen.
+        if (clock.sing(layout, row) && settings.haptics && row >= 0 && playing) {
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
         if (snapped >= 0 && settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
     // The backdrop moves at its own 24 fps, and not at all when the motion setting is off, where

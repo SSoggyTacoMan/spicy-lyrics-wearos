@@ -99,7 +99,8 @@ The watch app is not standalone: it needs the phone app with notification access
 - Breaks in the singing show three dots that fill in turn and close away before the next line.
 - The crown or a drag scrolls the lyrics, with momentum, snapping to lines and ticking haptically as
   it crosses them; the scroll is bounded by the first and last lines, so it can't leave the song,
-  and after four seconds the lyrics return to the line being sung. A tap on a line seeks there —
+  and after four seconds the lyrics return to the line being sung. While a song plays, each new
+  line gives a soft haptic tick (the Haptics setting turns it off). A tap on a line seeks there —
   any line while browsing, or straight onto a line that isn't the one being sung; a tap on the song's
   own line, or anywhere else, opens the transport. A rightward swipe on the first page (where the
   pager has no page before it) leaves the app.
