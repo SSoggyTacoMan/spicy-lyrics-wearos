@@ -99,10 +99,12 @@ import com.tx24.spicyplayer.wear.proto.WearCommandType
 import com.tx24.spicyplayer.wear.proto.WearStatus
 import com.tx24.spicyplayer.wear.proto.WearSyncType
 import com.tx24.spicyplayer.wear.proto.WearTimeline
+import com.tx24.spicyplayer.wear.proto.displayText
 import com.tx24.spicyplayer.wear.settings.EffectLevel
 import com.tx24.spicyplayer.wear.settings.FontChoice
 import com.tx24.spicyplayer.wear.settings.LinesShown
 import com.tx24.spicyplayer.wear.settings.MotionStyle
+import com.tx24.spicyplayer.wear.settings.RomanizationMode
 import com.tx24.spicyplayer.wear.settings.TranslationMode
 import com.tx24.spicyplayer.wear.settings.WearSettings
 import com.tx24.spicyplayer.wear.ui.background.SongBackdrop
@@ -264,17 +266,16 @@ private fun LyricsScreen(
     var sungLine by remember { mutableStateOf("") }
     var sungRow = -2
     // The static page has no sung line: announce the whole song as text instead.
-    LaunchedEffect(timeline, settings.translationMode) {
+    LaunchedEffect(timeline, settings.translationMode, settings.romanizationMode) {
         val tl = timeline
         sungRow = -2
         sungLine = if (tl != null && !tl.synced) {
             tl.rows.filterIsInstance<WearTimeline.Vocal>().joinToString(separator = "\n") { v ->
                 // The same text the static page draws, translation included when it replaces.
-                if (settings.translationMode == TranslationMode.Replace && !v.lead.translation.isNullOrBlank()) {
-                    v.lead.translation!!
-                } else {
-                    v.lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim()
-                }
+                v.lead.displayText(
+                    replaceTranslation = settings.translationMode == TranslationMode.Replace,
+                    replaceRomanization = settings.romanizationMode == RomanizationMode.Replace,
+                )
             }
         } else ""
     }
@@ -604,15 +605,11 @@ private fun AmbientLine(
     } else {
         timeline.rows.filterIsInstance<WearTimeline.Vocal>().firstOrNull()
     }
-    val lead = row?.lead
-    val text = when {
-        // The same text the lyrics screen draws, translation included when it replaces.
-        lead != null && settings.translationMode == TranslationMode.Replace && !lead.translation.isNullOrBlank() ->
-            lead.translation!!.trim()
-        else -> lead?.words?.joinToString(separator = "") { word ->
-            (if (word.attached) "" else " ") + word.text
-        }?.trim().orEmpty()
-    }
+    // The same text the lyrics screen draws, translation included when it replaces.
+    val text = row?.lead?.displayText(
+        replaceTranslation = settings.translationMode == TranslationMode.Replace,
+        replaceRomanization = settings.romanizationMode == RomanizationMode.Replace,
+    ).orEmpty()
     Column(
         Modifier.fillMaxSize().padding(horizontal = metrics.diameterDp.dp * 0.105f),
         verticalArrangement = Arrangement.Center,
