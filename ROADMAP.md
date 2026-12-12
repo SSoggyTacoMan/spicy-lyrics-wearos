@@ -307,6 +307,10 @@ a minute after the last heartbeat.
 - **One `WearLine.displayText`** (in `:wearproto`, 7 tests) decides what every non-canvas surface
   shows — static page, ambient line, TalkBack announcement, tile, complication — so Replace modes
   behave identically everywhere and word spacing matches the lyrics layout.
+- Test for the timeline's background grouping edges (a background line before the first lead joins
+  it; an unmatched group joins the last).
+- Final full CI check of the pass: 914 tests, 0 failures; `:wear:assembleDebug`, both lint tasks
+  and both APKs build clean.
 
 ### 3.12 Fourth pass
 
