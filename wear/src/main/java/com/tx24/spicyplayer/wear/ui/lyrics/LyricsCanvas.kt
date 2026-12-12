@@ -123,6 +123,9 @@ internal fun LyricsCanvas(
     // Redraws whenever the frame ticks; the poses are read in the draw block, not composed.
     val version = remember { derivedStateOf { frame.posesVersion } }
 
+    // Where each row lands on the screen, filled per frame in the draw block below: reused every
+    // frame rather than allocated per frame, and rebuilt when the layout (the song) changes.
+    val centres = remember(layout) { FloatArray(layout.rows.size) }
     Canvas(
         modifier = modifier
             .focusRequester(focus)
@@ -178,6 +181,7 @@ internal fun LyricsCanvas(
         if (!visible) return@Canvas
         drawRows(
             layout = layout,
+            centres = centres,
             poses = frame.poses,
             scroll = frame.scroll,
             nowMs = frame.nowMs,
@@ -209,6 +213,8 @@ private fun focusYOf(linesShown: LinesShown) = if (linesShown.beside == 0) 0.5f 
 
 private fun DrawScope.drawRows(
     layout: LyricsLayout,
+    /** Filled per frame with where every row lands on the screen. */
+    centres: FloatArray,
     poses: List<LinePose>,
     scroll: RippleScroll,
     nowMs: Long,
@@ -232,7 +238,6 @@ private fun DrawScope.drawRows(
 ) {
     // Where every row lands on the screen, and which one the eye is on. The song's own row wins
     // over the nearest pixel, so a long instrumental doesn't drift to a neighbour.
-    val centres = FloatArray(layout.rows.size)
     var focusRow = -1
     val activeIndex = poses.indexOfFirst { it.state == ElementState.Active }
     if (!browsing && activeIndex >= 0) focusRow = layout.animRows.getOrNull(activeIndex)?.row ?: -1
