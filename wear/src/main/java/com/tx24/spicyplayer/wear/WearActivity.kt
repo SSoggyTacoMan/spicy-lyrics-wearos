@@ -30,6 +30,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * than a flicker.
  */
 const val ACTION_DEMO = "com.tx24.spicyplayer.wear.DEMO"
+/** The tile's play/pause button opens the app with this action. */
+const val ACTION_TOGGLE_PLAY = "com.tx24.spicyplayer.wear.TOGGLE_PLAY"
+/** The activity-alias the tile's play/pause button launches (see the manifest). */
+const val TILE_TOGGLE_ALIAS = "com.tx24.spicyplayer.wear.TileToggle"
 
 class WearActivity : ComponentActivity() {
     private val ambient = MutableStateFlow(false)
@@ -47,6 +51,10 @@ class WearActivity : ComponentActivity() {
         // (read asynchronously) can't land on top of the made-up one.
         if (intent?.action == ACTION_DEMO) repo.startDemo()
         repo.start()
+        // The tile's play/pause button: toggle the phone's player (or the demo) and show the app.
+        if (intent?.action == ACTION_TOGGLE_PLAY || intent?.component?.className == TILE_TOGGLE_ALIAS) {
+            repo.command(com.tx24.spicyplayer.wear.proto.WearCommandType.PLAY_PAUSE)
+        }
 
         ambientObserver = AmbientLifecycleObserver(
             this,
@@ -112,6 +120,9 @@ class WearActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == ACTION_DEMO) repository?.startDemo()
+        if (intent.action == ACTION_TOGGLE_PLAY || intent.component?.className == TILE_TOGGLE_ALIAS) {
+            repository?.command(com.tx24.spicyplayer.wear.proto.WearCommandType.PLAY_PAUSE)
+        }
     }
 
     override fun onStop() {

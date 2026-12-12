@@ -32,6 +32,13 @@
             </intent-filter>
         </activity>
 
+        <!-- The tile's play/pause button launches this alias; WearActivity sees it as the
+             component and toggles play instead of only opening. -->
+        <activity-alias
+            android:name="com.tx24.spicyplayer.wear.TileToggle"
+            android:exported="true"
+            android:targetActivity="com.tx24.spicyplayer.wear.WearActivity" />
+
         <service
             android:name="com.tx24.spicyplayer.wear.data.WatchDataService"
             android:exported="true">
