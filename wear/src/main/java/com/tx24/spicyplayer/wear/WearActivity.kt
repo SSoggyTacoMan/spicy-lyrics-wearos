@@ -6,6 +6,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.ambient.AmbientLifecycleObserver
@@ -73,10 +74,13 @@ class WearActivity : ComponentActivity() {
 
         setContent {
             val state by repo.state.collectAsStateWithLifecycle()
-            // A change in Settings may need the phone to look the lyrics up again with romanization.
+            // A change in Settings may need the phone to look the lyrics up again with
+            // romanization. The first run only repeats what onCreate already set, so it asks
+            // for nothing — onStart has already said hello.
+            val initialRomanization = remember(settings) { settings.romanizationMode }
             LaunchedEffect(settings.romanizationMode) {
                 repo.romanizationWanted = settings.romanizationMode != com.tx24.spicyplayer.wear.settings.RomanizationMode.Off
-                repo.askForState()
+                if (settings.romanizationMode != initialRomanization) repo.askForState()
             }
             val isAmbient by ambient.collectAsStateWithLifecycle()
             val accent = appAccent(state.track?.colors.orEmpty(), settings.accent)
