@@ -96,7 +96,8 @@ The watch app is not standalone: it needs the phone app with notification access
   it crosses them; the scroll is bounded by the first and last lines, so it can't leave the song,
   and after four seconds the lyrics return to the line being sung. A tap on a line seeks there —
   any line while browsing, or straight onto a line that isn't the one being sung; a tap on the song's
-  own line, or anywhere else, opens the transport.
+  own line, or anywhere else, opens the transport. A sideways swipe on the first page (where the
+  pager has no page before it) leaves the app.
 - Lyrics with no timing open as a plain scrolling text page instead: the crown or a finger scrolls
   it, and since no word is ever sung the page steps no poses — the frame loop only moves the
   backdrop, and the whole-song measurement is skipped.
@@ -156,7 +157,8 @@ looks for a player itself.
 So music played **on the watch** is not followed. The Spotify app for Wear OS is a separate player
 on the watch, and Android only lets an app read another app's media session with notification
 access, which Wear OS has no settings page for. `Settings → Now` shows which phone and which
-player are being followed, and says so in as many words.
+player are being followed, the lyrics' credit line (provider, who uploaded or made it) and its
+songwriters, and says so in as many words.
 
 ## Settings
 
@@ -171,8 +173,8 @@ instance. The lyrics group has a live preview at the top.
   own).
 - **Motion**: Bloom or Spring, amount (Full / Lite / Off), glow, distance blur, fade sung lines,
   break dots.
-- **Words**: romanization (off / under each line / replace the line), translation (off / under),
-  background vocals.
+- **Words**: romanization (off / under each line / replace the line), translation (off / under /
+  replace the line), background vocals.
 - **Background**: Kawarp, still cover, song colours or black; dim; moving background.
 - **Timing**: lyric delay as a −/+ stepper (50 ms taps, both directions), tap a line to seek,
   keep the screen on, haptics.
