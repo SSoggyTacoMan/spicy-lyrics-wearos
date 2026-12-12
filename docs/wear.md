@@ -139,7 +139,9 @@ the main thread. The background shader draws into a layer a third of the screen 
 redrawing at 24 fps; its shade — the dim, the vignette and the bed under the words — is a layer of
 its own that only repaints when the screen changes. A paused, settled screen stops drawing
 altogether — zero frames in ten seconds while paused — and only checks the position a few times a
-second. And if frames keep taking longer than a frame's worth (over 21 ms for forty-five in a row),
+second. While the transport covers the lyrics, no word is posed and the lyrics canvas draws nothing —
+only the ring and the seconds tick. With the background's motion off, the backdrop isn't redrawn
+either. And if frames keep taking longer than a frame's worth (over 21 ms for forty-five in a row),
 the halos switch themselves off until the watch catches up — the lyrics stay, the glow goes.
 There's a baseline profile in the APK, so `adb install` gets the precompiled classes; finish with
 `adb shell cmd package compile -m speed -f <pkg>`.
