@@ -292,10 +292,10 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
 
 ### P2 — finish the motion fidelity
 
-- [ ] **Letter-by-letter swell for held words.** The phone's signature: a word sung in syllables
-      swells letter by letter, pushing its neighbours. `BloomMotion` already computes it, and the
-      wire now carries letter times (codec v2), so the fill keeps each syllable's pace; what's
-      left is per-letter measurement for held words and a per-letter draw path in the renderer.
+- [x] **Letter-by-letter swell for held words.** Letter times travel the wire (codec v2), held
+      words are measured per letter, and the renderer draws each letter with the phone's flame
+      swell — fill at its syllable's pace, swell, sideways push, glow. Words without letter times
+      draw whole, as before.
 - [x] Bloom's `reach`/gap rules at row ends (checked against the phone's: identical), plus the
       gaps found on the way — the 33.5 ms `POSITION_SHIFT_MS` behind the song's clock, the
       line-synced line lit whole with its 300/400 ms tone, and the dots' leaving fade — now ported.

@@ -453,6 +453,59 @@ private fun DrawScope.drawWords(
         val height = layout.size.height.toFloat()
         val wordX = x + box.left
         val wordTop = top + box.top
+        // A held word sung in syllables swells letter by letter, each letter drawn at its own
+        // place in the word with its own fill, push and glow.
+        if (motion.letters.isNotEmpty() && word.letters.size == motion.letters.size) {
+            for ((letterIndex, letter) in word.letters.withIndex()) {
+                val letterPose = motion.letters[letterIndex]
+                val letterLayout = letter.layout
+                val letterWidth = letter.w.coerceAtLeast(1f)
+                val letterHeight = letterLayout.size.height.toFloat()
+                val letterX = wordX + letter.x
+                val letterTop = wordTop
+                val letterPivot = Offset(letterX + letterWidth / 2f, letterTop + letterHeight / 2f)
+                val letterScale = if (letterPose.scale > 0f) letterPose.scale else 1f
+                withTransform({
+                    scale(scaleX = letterScale, scaleY = letterScale, pivot = letterPivot)
+                    translate(left = letterPose.xEm * line.fontSizePx, top = letterPose.yEm * line.fontSizePx)
+                }) {
+                    if (effects && letterPose.glow > 0.02f) {
+                        val alpha = (letterPose.glow * 0.30f * pose.opacity).coerceIn(0f, 1f)
+                        val centre = Offset(letterX + letterWidth / 2f, letterTop + letterHeight / 2f)
+                        val radius = maxOf(letterWidth * 0.75f, letterHeight * 1.2f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(colour.copy(alpha = alpha), Color.Transparent),
+                                center = centre,
+                                radius = radius,
+                            ),
+                            radius = radius,
+                            center = centre,
+                        )
+                    }
+                    when {
+                        letterPose.fill <= if (style == AnimStyle.Bloom) -49.9f else -19.9f ->
+                            drawText(textLayoutResult = letterLayout, color = dimColour, shadow = Shadow.None, topLeft = Offset(letterX, letterTop))
+                        letterPose.fill >= 99.9f ->
+                            drawText(textLayoutResult = letterLayout, color = litColour, shadow = Shadow.None, topLeft = Offset(letterX, letterTop))
+                        else -> {
+                            val (lo, hi) = if (style == AnimStyle.Bloom) {
+                                BloomMotion.wipeStops(letterPose.fill, letterWidth, fadePx)
+                            } else {
+                                letterPose.fill / 100f to (letterPose.fill + BAND_PERCENT) / 100f
+                            }
+                            drawText(
+                                textLayoutResult = letterLayout,
+                                brush = bandBrush(lo, hi, letterWidth, litColour, dimColour),
+                                shadow = Shadow.None,
+                                topLeft = Offset(letterX, letterTop),
+                            )
+                        }
+                    }
+                }
+            }
+            continue
+        }
         val pivot = Offset(wordX + width / 2f, wordTop + height / 2f)
         val lift = motion.lift * line.fontSizePx
         val scale = if (motion.scale > 0f) motion.scale else 1f

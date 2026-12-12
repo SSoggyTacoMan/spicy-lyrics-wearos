@@ -65,6 +65,22 @@ class WordPose(
     val lift: Float,
     /** 0..1: the halo the word draws while it's being sung. */
     val glow: Float,
+    /**
+     * A held word sung in syllables, one pose per letter: its own fill, swell, sideways push
+     * and glow. Empty for a word drawn whole.
+     */
+    val letters: List<LetterPose> = emptyList(),
+)
+
+/** One letter of a held word: fill, swell, sideways push (em) and glow. */
+class LetterPose(
+    val fill: Float,
+    val scale: Float,
+    /** Sideways push from the word's middle, in em: negative is left. */
+    val xEm: Float,
+    /** Rise, in em: negative is up. */
+    val yEm: Float,
+    val glow: Float,
 )
 
 /** One of a break's dots: its size, its rise, how lit it is and its halo. */
@@ -286,7 +302,7 @@ class WearAnimator {
                     }
                     glow = 0f
                 }
-                else -> words = bloomWords(line, positionMs, motion, fade)
+                else -> words = bloomWords(line, positionMs, motion, fade, textPx)
             }
             poses += LinePose(
                 state = state,
@@ -318,7 +334,7 @@ class WearAnimator {
         }
     }
 
-    private fun bloomWords(line: AnimLine, positionMs: Long, motion: Motion, fade: Float): List<WordPose> {
+    private fun bloomWords(line: AnimLine, positionMs: Long, motion: Motion, fade: Float, textPx: Float): List<WordPose> {
         if (line.words.isEmpty()) return NO_WORDS
         val spans = arrayOfNulls<BloomMotion.Span>(line.words.size)
         val starts = LongArray(line.words.size)
@@ -363,18 +379,40 @@ class WearAnimator {
             }
             val elapsed = (positionMs - span.startMs).toDouble()
             val duration = (span.endMs - span.startMs).coerceAtLeast(1L)
+            // A word with its letters' own times swells letter by letter; without them it
+            // swells whole.
+            val letterSpans = line.letters.getOrNull(i).orEmpty()
+            val split = g != null && letterSpans.size >= 2 && g.letterX.size == letterSpans.size
             val flame = BloomMotion.flame(
                 elapsed = elapsed.coerceAtLeast(0.0),
                 duration = duration,
-                count = 1,
-                widthsEm = g?.let { floatArrayOf(it.width / 17f) },
+                count = if (split) letterSpans.size else 1,
+                widthsEm = if (split) FloatArray(letterSpans.size) { g.letterW[it] / textPx }
+                else g?.let { floatArrayOf(it.width / 17f) },
             )
             val lit = elapsed > 0 && positionMs < span.endMs
+            val letters = if (split && lit) {
+                List(letterSpans.size) { j ->
+                    LetterPose(
+                        fill = BloomMotion.gradientPosition(edges[i], g.x + g.letterX[j], g.letterW[j], fade),
+                        scale = flame.scale(j),
+                        xEm = flame.x(j),
+                        yEm = flame.y(j),
+                        glow = flame.glow(j),
+                    )
+                }
+            } else emptyList()
             WordPose(
                 fill = fill,
-                scale = if (lit) flame.scale(0) else 1f,
-                lift = if (lit) flame.y(0) else -BloomMotion.LIFT_EM * BloomMotion.lift(elapsed).toFloat(),
-                glow = if (lit && motion == Motion.Full) flame.glow(0) else 0f,
+                // A split word carries its swell in its letters; the word itself stays put.
+                scale = if (lit && !split) flame.scale(0) else 1f,
+                lift = when {
+                    lit && split -> 0f
+                    lit -> flame.y(0)
+                    else -> -BloomMotion.LIFT_EM * BloomMotion.lift(elapsed).toFloat()
+                },
+                glow = if (lit && !split && motion == Motion.Full) flame.glow(0) else 0f,
+                letters = letters,
             )
         }
     }

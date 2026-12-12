@@ -196,6 +196,37 @@ class BloomAnimatorTest {
         assertEquals(null, BloomMotion.pacedShare(longArrayOf(0), ends, x, w, 0.0))
     }
 
+    @Test fun `a held word swells letter by letter, pushing its neighbours apart`() {
+        // "wo…": "w" 0–1000 then "o…" 1000–4000, each letter 75 px of the 150 px word.
+        val rows = listOf(
+            AnimLine(
+                0, 0, 4_000, listOf(word(0, 4_000)),
+                letters = listOf(listOf(AnimSpan(0, 1_000), AnimSpan(1_000, 4_000))),
+                geometry = listOf(
+                    AnimWordGeometry(
+                        x = 0f, width = 150f, row = 0, rowStart = true, rowEnd = true, letters = 5,
+                        letterX = floatArrayOf(0f, 75f), letterW = floatArrayOf(75f, 75f),
+                    ),
+                ),
+            ),
+        )
+        val animator = WearAnimator()
+        val pose = step(animator, rows, 500).words[0]
+        assertEquals(2, pose.letters.size)
+        // The first letter has been swelling longer, so it is bigger; the push parts them.
+        assertTrue("scales ${pose.letters[0].scale} vs ${pose.letters[1].scale}", pose.letters[0].scale > pose.letters[1].scale)
+        assertTrue("push ${pose.letters[0].xEm} / ${pose.letters[1].xEm}", pose.letters[0].xEm < 0f && pose.letters[1].xEm > 0f)
+        // The fill follows the syllables: the first letter is further lit than the second.
+        assertTrue("fills ${pose.letters[0].fill} vs ${pose.letters[1].fill}", pose.letters[0].fill > pose.letters[1].fill)
+        // The word itself stays put; its letters carry the swell.
+        assertEquals(1f, pose.scale, 0.001f)
+        assertEquals(0f, pose.lift, 0.001f)
+        // Once sung, the letters are done and the word draws whole again.
+        val sung = step(animator, rows, 4_500).words[0]
+        assertTrue("letters gone when sung: ${sung.letters.size}", sung.letters.isEmpty())
+        assertEquals(100f, sung.fill, 0.01f)
+    }
+
     @Test fun `the edge is where the sweep math puts it`() {
         // A word 100px wide, one second long: at half its time the fade's middle has crossed.
         val edge = BloomMotion.sweepEdges(
