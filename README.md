@@ -94,7 +94,8 @@ must be the same build: debug with debug, release with release. A watch app buil
 signed with the debug key, so it pairs with a local debug or release phone build, not with the
 GitHub-release APK. Settings → Device → Watch on the phone turns the bridge off, and the watch's
 own settings (text size, line width and spacing, one/three/five lines, Bloom or Spring, glow,
-romanization, background and timing) are behind the gear in the transport.
+romanization, translation, background and timing) are behind the gear in the transport, and a
+sideways swipe on the lyrics leaves the app.
 [docs/wear.md](docs/wear.md) has the detail, and [ROADMAP.md](ROADMAP.md) has the state of
 things and what comes next.
 

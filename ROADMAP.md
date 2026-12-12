@@ -281,6 +281,12 @@ a minute after the last heartbeat.
   open or in ambient.
 - Settings → Now shows the songwriters under the lyrics credit ("Written by: …"), matching the
   phone's footer.
+- **Tile/complication refresh on play state change:** the clock arrives as a message and never
+  triggered a rebuild, so pausing on the phone left the tile's play/pause button stale. A
+  play/pause flip or new song key now rebuilds both, and every 15th clock tick while playing lets
+  the complication's progress ring creep forward.
+- Full CI check green after all of it: `assembleDebug testDebugUnitTest :core:test
+  :wearproto:test :wear:assembleDebug :wear:lintDebug lintDebug` — 903 tests, 0 failures.
 
 ### 3.12 Fourth pass
 
