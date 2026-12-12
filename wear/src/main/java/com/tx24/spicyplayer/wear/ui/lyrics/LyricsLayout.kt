@@ -44,6 +44,8 @@ internal class LyricsLayout(
     private val alignment: Alignment,
     private val density: Density,
     lineSpacing: LineSpacing,
+    /** The room under a line, in em of the text size: Bloom's gap, or Spring's tighter one. */
+    private val gapEm: Float,
     private val interludeDots: Boolean,
 ) {
     sealed interface Row {
@@ -130,7 +132,7 @@ internal class LyricsLayout(
         val dotStyle = TextStyle(fontSize = fontSize * DOT_SCALE)
         val dotHeight = measurer.measure(AnnotatedString("•"), dotStyle).size.height.toFloat()
         // Room under every line, so the words don't sit on top of each other on a small screen.
-        val rowGap = fontPx * ROW_GAP_EM * lineSpacing.scale
+        val rowGap = fontPx * gapEm * lineSpacing.scale
 
         val built = ArrayList<Row>()
         val anim = ArrayList<AnimLine>()
@@ -313,8 +315,6 @@ internal class LyricsLayout(
         const val UNDER_GAP_PX = 6f
         /** How tall a wrapped text row is, as a share of the text size: tighter than the font's own. */
         const val LINE_HEIGHT = 1.12f
-        /** Room under a line, as a share of the text size, before the next one. */
-        const val ROW_GAP_EM = 0.8f
         /** Rows a line may wrap to before it's drawn a size down. */
         const val MAX_ROWS = 2
         /** Each step down for a line too long for [MAX_ROWS], and how many steps there are. */

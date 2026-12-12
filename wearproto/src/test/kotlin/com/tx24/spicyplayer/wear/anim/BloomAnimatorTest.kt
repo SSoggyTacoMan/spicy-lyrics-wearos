@@ -109,6 +109,57 @@ class BloomAnimatorTest {
         assertTrue("a far line has none", poses[0].words.isEmpty())
     }
 
+    @Test fun `bloom runs the lyrics a breath behind the song's clock`() {
+        val rows = listOf(line(0, 0, 4_000, word(1_000, 3_000)))
+        val animator = WearAnimator()
+        // 10 ms into the word is still before it starts, once the shift is taken off.
+        val before = step(animator, rows, 1_010)
+        assertEquals(-50f, before.words[0].fill, 0.01f)
+        assertEquals(0f, before.words[0].lift, 0.01f)
+        // 50 ms in, the shifted position (16.5 ms) is inside the word and it lifts.
+        val inside = step(animator, rows, 1_050)
+        assertTrue("lift ${inside.words[0].lift}", inside.words[0].lift < 0f)
+        // Spring reads the clock straight: 10 ms in is already sung.
+        val spring = animator.step(rows, 1_010, 0.016f, Motion.Full, AnimStyle.Spring, 40f)[0]
+        assertTrue("spring fill ${spring.words[0].fill}", spring.words[0].fill > -20f)
+    }
+
+    @Test fun `a line-synced line lights whole, with no glow, and tones up and down as a whole`() {
+        val rows = listOf(AnimLine(row = 0, startMs = 0, endMs = 4_000, lineTimed = true))
+        val animator = WearAnimator()
+        val sung = step(animator, rows, 2_000)
+        assertEquals(100f, sung.fill, 0.01f)
+        assertEquals(0f, sung.glow, 0.01f)
+        assertEquals(1f, sung.opacity, 0.01f)
+        // Lighting up takes its own moment, quicker than the dimming down after.
+        val lighting = step(animator, rows, 100).opacity
+        assertTrue("lighting opacity $lighting", lighting > 0.34f && lighting < 1f)
+        val dimming = step(animator, rows, 4_100).opacity
+        assertTrue("dimming opacity $dimming", dimming > 0.34f && dimming < 1f)
+        val dimmed = step(animator, rows, 4_500).opacity
+        assertEquals(0.34f, dimmed, 0.02f)
+        val ahead = step(animator, rows, -1_000)
+        assertEquals(-50f, ahead.fill, 0.01f)
+        assertTrue("rest opacity ${ahead.opacity}", ahead.opacity <= 0.34f)
+    }
+
+    @Test fun `the dots fade with the group as the break closes`() {
+        val dots = AnimLine(
+            row = 0,
+            startMs = 10_000,
+            endMs = 15_000,
+            dots = listOf(word(10_000, 11_000), word(11_000, 12_000), word(12_000, 13_000)),
+        )
+        val animator = WearAnimator()
+        val mid = animator.step(listOf(dots), 12_500, 0.016f, Motion.Full, AnimStyle.Bloom, 40f)[0]
+        val midLit = mid.dots.maxOf { it.lit }
+        assertEquals(0.94f, midLit, 0.02f)
+        // Half a second before the line ends the group is on its way out.
+        val late = animator.step(listOf(dots), 14_600, 0.016f, Motion.Full, AnimStyle.Bloom, 40f)[0]
+        val lateLit = late.dots.maxOf { it.lit }
+        assertTrue("fading: mid $midLit, late $lateLit", lateLit < midLit && lateLit > 0.05f)
+    }
+
     @Test fun `the edge is where the sweep math puts it`() {
         // A word 100px wide, one second long: at half its time the fade's middle has crossed.
         val edge = BloomMotion.sweepEdges(

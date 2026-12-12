@@ -3,6 +3,7 @@ package com.tx24.spicyplayer.wear.anim
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.min
+import kotlin.math.roundToLong
 
 /** Where a word, a dot or a whole line is in its own singing. */
 enum class ElementState { NotSung, Active, Sung }
@@ -122,12 +123,19 @@ class WearAnimator {
             this.style = style
             clear()
         }
-        if (motion == Motion.None) return nonePoses(lines, positionMs, out)
+        // The phone's Bloom runs the lyrics a breath behind the song's clock, so the watch's does
+        // too; Spring reads the clock straight.
+        val position = if (style == AnimStyle.Bloom) {
+            (positionMs - BloomMotion.POSITION_SHIFT_MS).roundToLong()
+        } else {
+            positionMs
+        }
+        if (motion == Motion.None) return nonePoses(lines, position, out)
         val dt = deltaSeconds.coerceIn(0f, MAX_STEP_S)
         return if (style == AnimStyle.Bloom) {
-            bloomPoses(lines, positionMs, motion, textPx, fadePrevious, out)
+            bloomPoses(lines, position, motion, textPx, fadePrevious, out)
         } else {
-            springPoses(lines, positionMs, dt, motion, out)
+            springPoses(lines, position, dt, motion, out)
         }
     }
 
@@ -226,6 +234,19 @@ class WearAnimator {
             val rest = if (line.background) REST_BACKGROUND else REST_OPACITY
             val opacity = when {
                 line.dots.isNotEmpty() -> if (active) 1f else 0f
+                // A line-synced line lights and dims as a whole, quicker up than down, as the
+                // phone's Bloom tones it.
+                line.lineTimed -> when {
+                    positionMs < line.startMs -> rest
+                    positionMs < line.endMs -> {
+                        val t = ((positionMs - line.startMs).toFloat() / BloomMotion.LINE_LIGHT_MS).coerceIn(0f, 1f)
+                        rest + (1f - rest) * BloomMotion.lineToneEase(t)
+                    }
+                    else -> {
+                        val t = ((positionMs - line.endMs).toFloat() / BloomMotion.LINE_DIM_MS).coerceIn(0f, 1f)
+                        1f + (rest - 1f) * BloomMotion.lineToneEase(t)
+                    }
+                }
                 positionMs < line.startMs -> rest
                 // A line comes up over a moment rather than switching on, so the change of line
                 // reads as the song moving rather than the screen repainting.
@@ -254,15 +275,13 @@ class WearAnimator {
                 !near -> fill = if (state == ElementState.Sung) 100f else -50f
                 line.dots.isNotEmpty() -> dots = bloomDots(line, positionMs)
                 line.lineTimed -> {
-                    val progress = progressAt(positionMs, line.startMs, line.endMs)
+                    // Bloom lights a line-synced line whole while it's sung — there are no words
+                    // to wipe by — and gives it no whole-line glow, as the phone's Bloom does.
                     fill = when (state) {
-                        ElementState.Active -> -50f + 150f * progress
+                        ElementState.Active, ElementState.Sung -> 100f
                         ElementState.NotSung -> -50f
-                        ElementState.Sung -> 100f
                     }
-                    glow = if (active && motion != Motion.None) {
-                        BloomMotion.GLOW_ALPHA * LINE_GLOW_SPLINE.at(progress)
-                    } else 0f
+                    glow = 0f
                 }
                 else -> words = bloomWords(line, positionMs, motion, fade)
             }
@@ -353,8 +372,11 @@ class WearAnimator {
         val duration = (line.endMs - line.startMs).coerceAtLeast(1L)
         val elapsed = (positionMs - line.startMs).toDouble()
         val count = line.dots.size
+        // The group's own leaving fade multiplies every dot, so the dots close away before the
+        // line after them starts, as the phone's do.
+        val group = BloomMotion.dotGroup(elapsed, duration)
         return line.dots.mapIndexed { index, _ ->
-            val lit = BloomMotion.dotOpacity(elapsed, duration, index, count)
+            val lit = BloomMotion.dotOpacity(elapsed, duration, index, count) * group.opacity
             DotPose(scale = 1f, lift = 0f, lit = lit, glow = lit * 0.4f)
         }
     }

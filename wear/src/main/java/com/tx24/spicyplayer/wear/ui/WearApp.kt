@@ -87,6 +87,7 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.tx24.spicyplayer.wear.BuildConfig
 import com.tx24.spicyplayer.wear.anim.AnimStyle
+import com.tx24.spicyplayer.wear.anim.BloomMotion
 import com.tx24.spicyplayer.wear.anim.Motion
 import com.tx24.spicyplayer.wear.anim.RotaryDetent
 import com.tx24.spicyplayer.wear.data.WatchRepository
@@ -188,14 +189,11 @@ private fun LyricsScreen(
         EffectLevel.Lite -> Motion.Lite
         EffectLevel.None -> Motion.None
     }
-    val frame = remember(settings.motionStyle) {
-        LyricsFrame(
-            when (settings.motionStyle) {
-                MotionStyle.Bloom -> AnimStyle.Bloom
-                MotionStyle.Spring -> AnimStyle.Spring
-            },
-        )
+    val animStyle = when (settings.motionStyle) {
+        MotionStyle.Bloom -> AnimStyle.Bloom
+        MotionStyle.Spring -> AnimStyle.Spring
     }
+    val frame = remember(settings.motionStyle) { LyricsFrame(animStyle) }
     // The lyric column's width comes from the screen, not a fixed dp, and never outgrows the circle.
     val wide = if (settings.linesShown.beside == 0) 1.06f else 1f
     val columnDp = min(
@@ -206,7 +204,7 @@ private fun LyricsScreen(
     val measurer = rememberTextMeasurer(cacheSize = 256)
     // Measured off the main thread: every line and word at once used to freeze a song change.
     var layout by remember { mutableStateOf<LyricsLayout?>(null) }
-    LaunchedEffect(timeline, state.lyrics?.key, fontSize, settings.alignment, settings.lineSpacing, settings.interludeDots, settings.romanizationMode, settings.translationMode, settings.backgroundVocals, widthPx) {
+    LaunchedEffect(timeline, state.lyrics?.key, fontSize, settings.alignment, settings.lineSpacing, settings.interludeDots, settings.romanizationMode, settings.translationMode, settings.backgroundVocals, widthPx, animStyle) {
         // No lyrics yet (no phone, demo not started): nothing to measure, and no layout to draw.
         val tl = timeline
         if (tl == null) {
@@ -225,6 +223,8 @@ private fun LyricsScreen(
                 alignment = settings.alignment,
                 density = density,
                 lineSpacing = settings.lineSpacing,
+                // Spring packs its lines a quarter tighter than Bloom, as the phone's layout does.
+                gapEm = if (animStyle == AnimStyle.Spring) BloomMotion.SPRING_GAP_EM else BloomMotion.GAP_EM,
                 interludeDots = settings.interludeDots,
             )
         }

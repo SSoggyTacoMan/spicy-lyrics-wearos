@@ -19,6 +19,10 @@ import kotlin.math.sqrt
 object BloomMotion {
     /** The space between two lines, in em of the lyric size. */
     const val GAP_EM = 0.8f
+    /** Spring's line gap: a quarter tighter than Bloom's. */
+    const val SPRING_GAP_EM = GAP_EM * 0.75f
+    /** The lyrics run this much behind the song's clock. */
+    const val POSITION_SHIFT_MS = 33.5
 
     /** The part being sung, and everything else (lines at rest, the part still to come). */
     const val LIT = 0.94f
@@ -48,6 +52,13 @@ object BloomMotion {
     private val DIM_EASE = BezierEase(0.39f, 0.575f, 0.565f, 1f)
     /** The line-dim ease. */
     fun dimEase(t: Float): Float = DIM_EASE.at(t.coerceIn(0f, 1f))
+
+    /** A line-synced line lights up and dims as a whole: up quicker than down. */
+    const val LINE_LIGHT_MS = 300f
+    const val LINE_DIM_MS = 400f
+    private val LINE_TONE_EASE = BezierEase(0.33f, 0f, 0.2f, 1f)
+    /** The line-synced line's tone ease. */
+    fun lineToneEase(t: Float): Float = LINE_TONE_EASE.at(t.coerceIn(0f, 1f))
 
     /** The width of the fill's soft edge, for words and letters alike. */
     const val FADE_EM = 0.882f
