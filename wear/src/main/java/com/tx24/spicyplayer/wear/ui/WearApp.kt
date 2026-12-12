@@ -251,9 +251,9 @@ private fun LyricsScreen(
             val l = layout
             if (ambient) {
                 delay(AMBIENT_STEP_MS)
-            } else if (staticPage) {
-                // No words to step on the static page: the backdrop alone moves, at its own rate,
-                // and the clock's seconds still tick over.
+            } else if (staticPage || l == null) {
+                // No words to step (static lyrics, or no lyrics at all): the backdrop alone
+                // moves, at its own rate, and the clock's seconds still tick over.
                 delay(BACKGROUND_FRAME_MS)
                 backdropNs = System.nanoTime()
                 val sec = currentPosition(repository, settings) / 1_000L
@@ -261,8 +261,6 @@ private fun LyricsScreen(
                     lastSec = sec
                     secVersion = sec
                 }
-            } else if (l == null) {
-                delay(100)
             } else if (frame.quiet && !controls) {
                 delay(80)
                 frame.wakeIfMoved(currentPosition(repository, settings))
