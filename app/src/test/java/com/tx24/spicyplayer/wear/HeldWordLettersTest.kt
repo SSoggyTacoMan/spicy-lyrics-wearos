@@ -79,6 +79,30 @@ class HeldWordLettersTest {
     }
 
     @Test
+    fun `glued parts across a hyphen stay two words, each judged on its own`() {
+        // "go-ing" sung for 1.6 s would qualify as one word; across the hyphen it is two words,
+        // and each part alone is too short, so neither is split — like the phone.
+        val words = listOf(
+            word("go-", 1000, 1700),
+            word("ing", 1700, 2600, attached = true),
+        )
+        val out = HeldWordLetters.forWords(words, background = false)
+        assertTrue(out[0].isEmpty())
+        assertTrue(out[1].isEmpty())
+    }
+
+    @Test
+    fun `a long part after a hyphen is still split on its own`() {
+        val words = listOf(
+            word("well-", 1000, 1200),
+            word("known", 1200, 2600, attached = true),
+        )
+        val out = HeldWordLetters.forWords(words, background = false)
+        assertTrue(out[0].isEmpty())
+        assertEquals(listOf("k", "n", "o", "w", "n"), out[1].map { it.char })
+    }
+
+    @Test
     fun `one source-given part keeps a run from being synthesized`() {
         val words = listOf(
             word("for", 1000, 1500, letters = listOf(TimedLetter("f", 1000, 1250), TimedLetter("or", 1250, 1500))),
