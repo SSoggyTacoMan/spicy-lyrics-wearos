@@ -35,7 +35,12 @@ class NowPlayingComplicationService : SuspendingComplicationDataSourceService() 
         val line = if (lyrics != null && clock != null) {
             val timeline = com.tx24.spicyplayer.wear.proto.WearTimeline(lyrics)
             val elapsed = if (clock.playing) (System.currentTimeMillis() - clock.phoneWallMs).coerceAtLeast(0L) else 0L
-            val row = timeline.rows.getOrNull(timeline.activeIndex(clock.positionMs + (elapsed * clock.speed).toLong())) as? com.tx24.spicyplayer.wear.proto.WearTimeline.Vocal
+            // Lyrics with no timing have no line being sung: show the song's first line.
+            val row = if (timeline.synced) {
+                timeline.rows.getOrNull(timeline.activeIndex(clock.positionMs + (elapsed * clock.speed).toLong())) as? com.tx24.spicyplayer.wear.proto.WearTimeline.Vocal
+            } else {
+                timeline.rows.filterIsInstance<com.tx24.spicyplayer.wear.proto.WearTimeline.Vocal>().firstOrNull()
+            }
             row?.lead?.words?.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }?.trim()
         } else null
         return build(request.complicationType, track.title, track.artist, line)

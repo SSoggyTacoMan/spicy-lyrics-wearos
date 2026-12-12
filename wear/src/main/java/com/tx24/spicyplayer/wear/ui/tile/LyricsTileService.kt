@@ -155,7 +155,12 @@ class LyricsTileService : TileService() {
         val timeline = WearTimeline(lyrics)
         val elapsed = if (clock.playing) (System.currentTimeMillis() - clock.phoneWallMs).coerceAtLeast(0L) else 0L
         val position = clock.positionMs + (elapsed * clock.speed).toLong()
-        val row = timeline.rows.getOrNull(timeline.activeIndex(position)) as? WearTimeline.Vocal ?: return null
+        // Lyrics with no timing have no line being sung: the tile shows the song's first line.
+        val row = if (timeline.synced) {
+            timeline.rows.getOrNull(timeline.activeIndex(position)) as? WearTimeline.Vocal
+        } else {
+            timeline.rows.filterIsInstance<WearTimeline.Vocal>().firstOrNull()
+        } ?: return null
         return row.lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim().ifEmpty { null }
     }
 

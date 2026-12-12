@@ -389,6 +389,8 @@ private fun LyricsPage(
         when {
             showsLyrics && timeline != null && layout != null && ambient ->
                 AmbientLine(timeline, positionProvider(), metrics)
+            ambient && staticPage && timeline != null ->
+                AmbientLine(timeline, positionProvider(), metrics)
             showsLyrics && timeline != null && layout != null -> LyricsCanvas(
                 layout = layout,
                 timeline = timeline,
@@ -496,7 +498,12 @@ private fun AmbientLine(
     positionMs: Long,
     metrics: com.tx24.spicyplayer.wear.ui.theme.WatchMetrics,
 ) {
-    val row = timeline.rows.getOrNull(timeline.activeIndex(positionMs)) as? WearTimeline.Vocal
+    // Lyrics with no timing have no line being sung: ambient shows the song's first line.
+    val row = if (timeline.synced) {
+        timeline.rows.getOrNull(timeline.activeIndex(positionMs)) as? WearTimeline.Vocal
+    } else {
+        timeline.rows.filterIsInstance<WearTimeline.Vocal>().firstOrNull()
+    }
     val text = row?.lead?.words?.joinToString(separator = "") { word ->
         (if (word.attached) "" else " ") + word.text
     }?.trim().orEmpty()
