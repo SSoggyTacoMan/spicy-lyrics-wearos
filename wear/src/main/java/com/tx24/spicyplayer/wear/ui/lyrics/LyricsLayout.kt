@@ -66,6 +66,20 @@ internal class LyricsLayout(
         val layout: TextLayoutResult,
         /** Where the word starts in the line's text, for the wrapped row it sits on. */
         val startOffset: Int,
+        /**
+         * The word's letters measured on their own, for a held word sung in syllables to swell
+         * letter by letter. [Letter.x] is the letter's place in the word's own layout, so the
+         * letters keep the positions the whole-word layout gave them.
+         */
+        val letters: List<Letter> = emptyList(),
+    )
+
+    /** One letter of a held word: measured on its own, at its place in the word's layout. */
+    class Letter(
+        val layout: TextLayoutResult,
+        /** The letter's box in the word's own layout. */
+        val x: Float,
+        val w: Float,
     )
 
     /** A line of sung text: its drawn text, its words and what hangs under it. */
@@ -205,10 +219,9 @@ internal class LyricsLayout(
             val wordRow = painted.lit.getLineForOffset(word.startOffset)
             val previousRow = painted.words.getOrNull(index - 1)?.let { painted.lit.getLineForOffset(it.startOffset) }
             val nextRow = painted.words.getOrNull(index + 1)?.let { painted.lit.getLineForOffset(it.startOffset) }
-            // The letters' own boxes, for the fill to keep their pace — only when the word is
-            // drawn as its own text, not swapped for its romanization.
-            val source = line.words.getOrNull(index)
-            val (letterX, letterW) = letterBoxes(word, source)
+            // The letters' own boxes, for the fill to keep their pace and the swell to draw
+            // per letter — only when the word is drawn as its own text, not swapped for its
+            // romanization.
             AnimWordGeometry(
                 x = word.box.left,
                 width = word.box.width,
@@ -216,35 +229,42 @@ internal class LyricsLayout(
                 rowStart = previousRow == null || previousRow != wordRow,
                 rowEnd = nextRow == null || nextRow != wordRow,
                 letters = word.layout.layoutInput.text.text.count { it.isLetterOrDigit() },
-                letterX = letterX,
-                letterW = letterW,
+                letterX = FloatArray(word.letters.size) { word.letters[it].x },
+                letterW = FloatArray(word.letters.size) { word.letters[it].w },
             )
         },
     )
 
     /**
-     * Each sung letter's box inside the word's own measured layout, when the source word carries
-     * letter times and is drawn as its own text; empty arrays make the fill fall back to the
-     * word's own even pace.
+     * Each sung letter measured on its own, with its box in the word's own layout, when the source
+     * word carries letter times and is drawn as its own text. Empty when there are none, which
+     * makes the fill and the swell fall back to the whole word.
      */
-    private fun letterBoxes(word: Word, source: WearWord?): Pair<FloatArray, FloatArray> {
+    private fun letterLayouts(
+        source: WearWord?,
+        part: String,
+        wordLayout: TextLayoutResult,
+        measurer: TextMeasurer,
+        style: TextStyle,
+    ): List<Letter> {
         val letters = source?.letters.orEmpty()
-        val text = word.layout.layoutInput.text.text
-        if (letters.isEmpty() || source == null || text != source.text) return FloatArray(0) to FloatArray(0)
-        if (letters.sumOf { it.char.length } != text.length) return FloatArray(0) to FloatArray(0)
-        val xs = FloatArray(letters.size)
-        val ws = FloatArray(letters.size)
+        if (letters.size < 2 || source == null || part != source.text) return emptyList()
+        if (letters.sumOf { it.char.length } != part.length) return emptyList()
+        val out = ArrayList<Letter>(letters.size)
         var offset = 0
-        for ((i, letter) in letters.withIndex()) {
-            val from = offset.coerceAtMost(text.length - 1)
-            val to = (offset + letter.char.length).coerceAtMost(text.length)
-            val box = runCatching { word.layout.getBoundingBox(from) }.getOrNull() ?: return FloatArray(0) to FloatArray(0)
-            val endBox = runCatching { word.layout.getBoundingBox((to - 1).coerceAtLeast(from)) }.getOrNull()
-            xs[i] = box.left
-            ws[i] = ((endBox?.right ?: box.right) - box.left).coerceAtLeast(1f)
+        for (letter in letters) {
+            val from = offset.coerceAtMost(part.length - 1)
+            val to = (offset + letter.char.length).coerceAtMost(part.length)
+            val box = runCatching { wordLayout.getBoundingBox(from) }.getOrNull() ?: return emptyList()
+            val endBox = runCatching { wordLayout.getBoundingBox((to - 1).coerceAtLeast(from)) }.getOrNull()
+            out += Letter(
+                layout = measurer.measure(AnnotatedString(letter.char), style.copy(color = Color.White)),
+                x = box.left,
+                w = ((endBox?.right ?: box.right) - box.left).coerceAtLeast(1f),
+            )
             offset += letter.char.length
         }
-        return xs to ws
+        return out
     }
 
     private fun line(
@@ -293,11 +313,13 @@ internal class LyricsLayout(
         val words = spans.mapNotNull { (index, range) ->
             val box = boxOf(lit, range.first, range.second) ?: return@mapNotNull null
             val part = text.text.substring(range.first, range.second)
+            val wordLayout = measurer.measure(AnnotatedString(part), style.copy(color = Color.White))
             Word(
                 sourceIndex = index,
                 box = box,
-                layout = measurer.measure(AnnotatedString(part), style.copy(color = Color.White)),
+                layout = wordLayout,
                 startOffset = range.first,
+                letters = letterLayouts(line.words.getOrNull(index), part, wordLayout, measurer, style),
             )
         }
         val below = ArrayList<TextLayoutResult>()
