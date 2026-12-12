@@ -193,6 +193,12 @@ internal fun activeRow(layout: LyricsLayout, poses: List<LinePose>, positionMs: 
     return if (nearest >= 0) layout.rows[nearest].index else -1
 }
 
+/** The row's own words as one line of text, for the screen reader. */
+internal fun lineTextAt(layout: LyricsLayout, row: Int): String {
+    val vocal = layout.rows.getOrNull(row) as? LyricsLayout.Vocal ?: return ""
+    return vocal.lead.text.trim()
+}
+
 /** The row at [y] on the screen, for a tap. */
 internal fun rowAt(layout: LyricsLayout, scroll: RippleScroll, y: Float, viewport: Float, focus: Float, nowMs: Long): Int {
     val focusY = viewport * focus
