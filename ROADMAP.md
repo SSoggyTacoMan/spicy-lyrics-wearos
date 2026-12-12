@@ -297,6 +297,14 @@ a minute after the last heartbeat.
   the next song), and every 15th clock tick while playing so the progress ring creeps.
 - Full CI check green again: 904 tests, 0 failures.
 
+### 3.16 Ninth pass (consistency of what each surface shows)
+
+- **Every surface shows the same text under Replace:** the settings preview, the tile, the
+  complication, the ambient line and the TalkBack announcement of the static page all follow the
+  watch's translation mode (and the preview also follows romanization-Replace).
+- **Held-word synthesis matches the phone's junctions:** glued parts no longer merge across a
+  hyphen/dash/slash or unspaced script (`startsNewWord` rule), with tests.
+
 ### 3.12 Fourth pass
 
 - **No-timing demo** (`DEMO_STATIC` / "Demo, no timing" button) with a romanization and a
