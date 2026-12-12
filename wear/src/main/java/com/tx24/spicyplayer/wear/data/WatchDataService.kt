@@ -1,6 +1,5 @@
 package com.tx24.spicyplayer.wear.data
 
-import android.util.Log
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
@@ -46,9 +45,7 @@ class WatchDataService : WearableListenerService() {
 
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path != WearPaths.CLOCK) return
-        val clock = WearCodec.decodeClock(event.data) ?: return
+        // Which line is on the tile is read when the tile asks; nothing to push, nothing to log.
         WatchRepository.of(this).cache(WearPaths.CLOCK, event.data)
-        // Which line is on the tile is read when the tile asks; nothing to push.
-        Log.d("SpicyWear", "clock ${clock.key} at ${clock.positionMs}")
     }
 }

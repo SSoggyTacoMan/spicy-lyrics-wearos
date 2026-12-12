@@ -195,7 +195,9 @@ however long it waits. Install both halves from the same source and variant.
 opens a made-up song (`Demo.kt`) in debug and profile builds, for looking at the screen with no
 phone. The demo also supplies a cover, so the background shader has something to warp, and it
 answers the transport (play/pause, seek, next, previous) itself; while the demo runs, Data Layer
-updates and the cached song don't overwrite it.
+updates and the cached song don't overwrite it. `com.tx24.spicyplayer.wear.DEMO_STATIC` (or the
+"Demo, no timing" button on the empty state) opens the same words with no timing, for the static
+lyrics page.
 
 `:wear:assembleProfile` is the release code with the demo song enabled and the debug key, which
 is how to measure the renderer without a phone. On the `wear6` emulator (454×454, host GPU
