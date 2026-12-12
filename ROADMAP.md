@@ -69,7 +69,7 @@ which is why the transport names the player (e.g. `SPOTIFY`) above the title.
 
 DataItems wait for the watch when it isn't connected (so the tile and the next launch open on the
 last song); Messages are never queued. Payloads are a versioned binary format with a gzipped
-lyrics body and delta-encoded word times — a whole song is a few kB.
+lyrics body and delta-encoded word and letter times — a whole song is a few kB.
 
 **Time.** The phone stamps each position with its wall clock; the watch reads the song through
 its own clock, compensating the measured offset (pings refine it). A correction under 400 ms is
@@ -219,6 +219,20 @@ a minute after the last heartbeat.
 - Settings → Device → Watch: on/off, status dot, romanize for the watch, build-pairing notes.
 - Session picker fix: a buffering Connect player beats a paused local one.
 
+### 3.9 Fidelity and small features (this pass)
+
+- **Bloom caught up with the phone's:** the lyrics now run 33.5 ms behind the song's clock
+  (`POSITION_SHIFT_MS`), a line-synced line lights whole with its own 300/400 ms tone instead of a
+  wipe and glow, the break's dots fade with the group's leaving opacity instead of popping, and
+  Spring mode lays lines out at its tighter 0.6 em gap.
+- **The fill follows a held word's syllables:** letter times now travel the wire (codec v2), and
+  `BloomMotion.pacedShare` paces the sweep edge letter by letter, as the phone's does. The
+  per-letter swell draw is still not ported.
+- **Static lyrics open as a scrolling text page** instead of a dead-end notice; the frame loop
+  steps no word poses for them and skips the whole-song measurement.
+- **Sync nudge in the transport** (−/+ 50 ms lyric delay) while synced lyrics show, and **tap a
+  line to seek** without browsing first (the song's own line still opens the transport).
+
 ---
 
 ## 5. Verification matrix
@@ -278,11 +292,15 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
 ### P2 — finish the motion fidelity
 
 - [ ] **Letter-by-letter swell for held words.** The phone's signature: a word sung in syllables
-      swells letter by letter, pushing its neighbours. `BloomMotion` already computes it; the
-      layout needs per-letter measurement for held words, and the renderer a per-letter draw path.
-- [ ] Bloom's `reach`/gap rules at row ends (partly ported; check against the phone on real songs).
-- [ ] The dots' breath and exit (ported; verify against the phone).
-- [ ] Spring style against the phone's springs (frequency/damping), once seen on a device.
+      swells letter by letter, pushing its neighbours. `BloomMotion` already computes it, and the
+      wire now carries letter times (codec v2), so the fill keeps each syllable's pace; what's
+      left is per-letter measurement for held words and a per-letter draw path in the renderer.
+- [x] Bloom's `reach`/gap rules at row ends (checked against the phone's: identical), plus the
+      gaps found on the way — the 33.5 ms `POSITION_SHIFT_MS` behind the song's clock, the
+      line-synced line lit whole with its 300/400 ms tone, and the dots' leaving fade — now ported.
+- [x] The dots' breath and exit (ported; breath/exit math identical to the phone's).
+- [x] Spring style against the phone's springs (frequency/damping identical to the phone's;
+      layout gap now Spring's tighter 0.6 em, not Bloom's 0.8).
 
 ### P3 — the watch experience around the lyrics
 
@@ -290,10 +308,13 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
 - [ ] Tile: play/pause action, cover, and a fresher current line (refresh on song change today).
 - [ ] Complication: monochromatic + ranged (progress) variants.
 - [ ] Swipe-to-dismiss from the lyrics page (currently the pager owns horizontal swipes).
-- [ ] Seek by tapping a line **without** browsing first (guard against accidental seeks).
-- [ ] Lyrics for **static** lyrics (no timing): a scrolling text page.
+- [x] Seek by tapping a line **without** browsing first — a tap on a line that isn't the one
+      being sung seeks there; the song's own line still opens the transport.
+- [x] Lyrics for **static** lyrics (no timing): a scrolling text page (crown/drag), no word
+      poses stepped and no whole-song measurement for them.
 - [ ] Language/translation controls on the watch (only the mode is exposed today).
-- [ ] A "sync nudge" control while the lyrics are on screen (delay is buried in settings).
+- [x] A "sync nudge" while the lyrics are on screen: −/+ 50 ms in the transport under the meta
+      line, live on the watch's clock.
 
 ### P4 — release
 

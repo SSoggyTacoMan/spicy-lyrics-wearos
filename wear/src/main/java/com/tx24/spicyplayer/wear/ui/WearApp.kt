@@ -409,6 +409,7 @@ private fun LyricsPage(
                 fadePrevious = settings.fadePrevious,
                 frame = frame,
                 positionProvider = positionProvider,
+                tapToSeek = settings.tapToSeek,
                 onSeek = { target -> if (settings.tapToSeek) repository.seekTo(target) },
                 onTap = { onControls(true) },
                 onLongPress = onOpenSettings,

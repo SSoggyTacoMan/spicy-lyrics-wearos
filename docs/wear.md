@@ -23,7 +23,7 @@ phone, with the transport on the wrist. The phone does the looking up; the watch
 | Path | Kind | What | When |
 |---|---|---|---|
 | `/spicy/track` | DataItem | the song, its cover, and the blurred cover the watch's background shader samples | a new song, or a new cover |
-| `/spicy/lyrics` | DataItem | the lines, word times included, and the credit | the lyrics arrive or change |
+| `/spicy/lyrics` | DataItem | the lines, word and letter times included, and the credit | the lyrics arrive or change |
 | `/spicy/clock` | DataItem + Message | position, speed and playing | play, pause, seek, and while the watch is open |
 | `/spicy/cmd` | Message | play/pause, next, previous, seek, volume up/down, hello, bye, ping — and the phone answers ping with pong | from the watch (pong from the phone) |
 
@@ -80,8 +80,9 @@ The watch app is not standalone: it needs the phone app with notification access
   which is what makes the change of line read as the song moving. `Settings → Lines on
   screen` chooses the line alone, three lines or five; `Text size`, `Line width`, `Line spacing`
   and `Alignment` shape it further.
-- Bloom, the default, uses the phone's `BloomMotion`: one soft edge runs along each row, words lift
-  as they start and held ones swell, and a finished line dims back after a moment. Spring is the
+- Bloom, the default, uses the phone's `BloomMotion`: the lyrics run 33.5 ms behind the song's
+  clock, one soft edge runs along each row, words lift as they start and held ones swell — a word
+  sung in syllables fills at its letters' own pace — and a finished line dims back after a moment. Spring is the
   other renderer: each word fills through its own width, swells, lifts and throws a halo on
   springs. `Settings → Motion → Style` switches; `Amount` (Full / Lite / Off) drops the halos or
   all motion.
@@ -90,12 +91,17 @@ The watch app is not standalone: it needs the phone app with notification access
 - Breaks in the singing show three dots that fill in turn and close away before the next line.
 - The crown or a drag scrolls the lyrics, with momentum, snapping to lines and ticking haptically as
   it crosses them; the scroll is bounded by the first and last lines, so it can't leave the song,
-  and after four seconds the lyrics return to the line being sung. While browsing, a tap on a line
-  seeks there; any other tap opens the transport.
+  and after four seconds the lyrics return to the line being sung. A tap on a line seeks there —
+  any line while browsing, or straight onto a line that isn't the one being sung; a tap on the song's
+  own line, or anywhere else, opens the transport.
+- Lyrics with no timing open as a plain scrolling text page instead: the crown or a finger scrolls
+  it, and since no word is ever sung the page steps no poses — the frame loop only moves the
+  backdrop, and the whole-song measurement is skipped.
 - The transport is a ring around the edge with the song's progress on it; dragging round the ring
   seeks and shows a thumb and the target time. Only a touch that starts on the ring scrubs, so
   the buttons and the pages behind keep their own taps. Inside it: the cover, the song's name, one
-  meta line (artist and time), and previous / play / next, each with a press bounce. It opens with
+  meta line (artist and time), a small −/+ lyric-sync nudge (50 ms taps) when the lyrics are synced,
+  and previous / play / next, each with a press bounce. It opens with
   a spring scale and fade over the lyrics, and closes after nine seconds. A tap closes it, a long
   press opens the settings — the same long press the lyrics take. The second page of the pager is
   the same transport full-screen; there the crown turns the phone's volume (one step per detent).

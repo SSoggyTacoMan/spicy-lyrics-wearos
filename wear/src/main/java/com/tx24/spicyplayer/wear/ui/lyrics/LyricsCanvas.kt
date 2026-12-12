@@ -89,6 +89,8 @@ internal fun LyricsCanvas(
     fadePrevious: Boolean,
     frame: LyricsFrame,
     positionProvider: () -> Long,
+    /** Tapping a line jumps to it; the song's own line still opens the transport. */
+    tapToSeek: Boolean,
     onSeek: (Long) -> Unit,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
@@ -151,13 +153,15 @@ internal fun LyricsCanvas(
                 detectTapGestures(
                     onLongPress = { onLongPress() },
                 ) { tap ->
-                    // Browsing the lyrics (crown or a drag) and then tapping a line jumps to it;
-                    // any other tap brings up the transport.
-                    val row = if (timeline.synced && frame.browsing) {
+                    // Tapping a line jumps to it: any line while browsing the lyrics (crown or a
+                    // drag), or straight onto a line that isn't the one being sung — a tap on the
+                    // song's own line still opens the transport. Any other tap does too.
+                    val row = if (timeline.synced && tapToSeek) {
                         rowAt(layout, frame.scroll, tap.y, frame.viewport, focusYOf(linesShown), frame.nowMs)
                     } else -1
                     val line = (layout.rows.getOrNull(row) as? LyricsLayout.Vocal)?.lead
-                    if (line != null) {
+                    val sungRow = activeRow(layout, frame.poses, position.value())
+                    if (line != null && (frame.browsing || row != sungRow)) {
                         onSeek(line.startMs)
                         frame.manual.jumpTo(focusFor(layout, row))
                     } else {
