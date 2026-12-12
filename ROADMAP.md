@@ -260,6 +260,15 @@ a minute after the last heartbeat.
 - **Font setting** on the watch: Bundled (Spicy) or System typeface, preview included.
 - Fix: per-letter draw keeps each letter's row offset for wrapped held words.
 
+### 3.12 Fourth pass
+
+- **No-timing demo** (`DEMO_STATIC` / "Demo, no timing" button) with a romanization and a
+  translation on one line, so the static page can be looked at without a phone.
+- Verified `:wear:assembleRelease` and `assembleRelease` (R8) build clean with the new
+  `wear-ongoing` dependency; CI's exact check command passes locally.
+- Fix: "Getting the lyrics" notice wins over the no-timing one on a payload mismatch; dropped a
+  per-clock-message debug log; README's watch section lists the current feature set.
+
 ---
 
 ## 5. Verification matrix
