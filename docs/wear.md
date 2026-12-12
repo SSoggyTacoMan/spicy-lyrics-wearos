@@ -177,7 +177,7 @@ instance. The lyrics group has a live preview at the top.
 - **Timing**: lyric delay as a −/+ stepper (50 ms taps, both directions), tap a line to seek,
   keep the screen on, haptics.
 - **Phone**: connection state, ask the phone again (with a "Asking the phone…" / "Looking for the
-  phone…" note), reset the settings.
+  phone…" note), open the phone's lyrics screen, reset the settings.
 
 Empty and error states say what to do in one short sentence and their buttons fit a 192dp screen
 (the column scrolls if it still doesn't fit). "Distance blur" blurs lines by their distance from
