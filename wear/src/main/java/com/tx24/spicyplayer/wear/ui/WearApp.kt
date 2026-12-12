@@ -103,6 +103,7 @@ import com.tx24.spicyplayer.wear.settings.EffectLevel
 import com.tx24.spicyplayer.wear.settings.FontChoice
 import com.tx24.spicyplayer.wear.settings.LinesShown
 import com.tx24.spicyplayer.wear.settings.MotionStyle
+import com.tx24.spicyplayer.wear.settings.TranslationMode
 import com.tx24.spicyplayer.wear.settings.WearSettings
 import com.tx24.spicyplayer.wear.ui.background.SongBackdrop
 import com.tx24.spicyplayer.wear.ui.lyrics.LyricsCanvas
@@ -263,12 +264,17 @@ private fun LyricsScreen(
     var sungLine by remember { mutableStateOf("") }
     var sungRow = -2
     // The static page has no sung line: announce the whole song as text instead.
-    LaunchedEffect(timeline) {
+    LaunchedEffect(timeline, settings.translationMode) {
         val tl = timeline
         sungRow = -2
         sungLine = if (tl != null && !tl.synced) {
             tl.rows.filterIsInstance<WearTimeline.Vocal>().joinToString(separator = "\n") { v ->
-                v.lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim()
+                // The same text the static page draws, translation included when it replaces.
+                if (settings.translationMode == TranslationMode.Replace && !v.lead.translation.isNullOrBlank()) {
+                    v.lead.translation!!
+                } else {
+                    v.lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim()
+                }
             }
         } else ""
     }
