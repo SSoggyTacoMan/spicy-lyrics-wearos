@@ -46,6 +46,7 @@ import androidx.wear.compose.material3.SwitchButtonDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import com.tx24.spicyplayer.wear.data.WatchRepository
+import com.tx24.spicyplayer.wear.proto.WearCommandType
 import com.tx24.spicyplayer.wear.proto.WearLyrics
 import com.tx24.spicyplayer.wear.settings.AccentStyle
 import com.tx24.spicyplayer.wear.settings.Alignment as LyricAlignment
@@ -232,6 +233,16 @@ internal fun SettingsScreen(
                             contentColor = WearColors.Text,
                         ),
                     ) { Text("Ask the phone again", textAlign = TextAlign.Center) }
+                }
+                item {
+                    Button(
+                        onClick = { repository.command(WearCommandType.OPEN_ON_PHONE) },
+                        modifier = Modifier.fillMaxSize(0.92f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WearColors.SurfaceHigh,
+                            contentColor = WearColors.Text,
+                        ),
+                    ) { Text("Open on the phone", textAlign = TextAlign.Center) }
                 }
 
                 item {

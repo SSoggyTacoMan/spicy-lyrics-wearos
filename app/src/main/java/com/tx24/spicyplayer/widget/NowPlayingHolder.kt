@@ -164,6 +164,13 @@ internal object NowPlayingHolder {
                 "seek" -> seekToLyric(arg)
                 "volumeUp" -> adjustVolume(android.media.AudioManager.ADJUST_RAISE)
                 "volumeDown" -> adjustVolume(android.media.AudioManager.ADJUST_LOWER)
+                // The watch's "Open on the phone" button: bring the phone's lyrics screen up.
+                "openOnPhone" -> {
+                    val app = context ?: return
+                    app.startActivity(
+                        Intent(app, LyricsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
             }
         }
     }

@@ -194,6 +194,7 @@ internal object WearBridge : WatchFeed {
             WearCommandType.SEEK -> feed.onCommand("seek", command.arg)
             WearCommandType.VOLUME_UP -> feed.onCommand("volumeUp", 0L)
             WearCommandType.VOLUME_DOWN -> feed.onCommand("volumeDown", 0L)
+            WearCommandType.OPEN_ON_PHONE -> feed.onCommand("openOnPhone", 0L)
             else -> Unit
         }
     }
