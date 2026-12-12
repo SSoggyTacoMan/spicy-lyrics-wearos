@@ -284,9 +284,14 @@ private fun LyricsScreen(
                 }
             } else if (staticPage || l == null) {
                 // No words to step (static lyrics, or no lyrics at all): the backdrop alone
-                // moves, at its own rate, and the clock's seconds still tick over.
-                delay(BACKGROUND_FRAME_MS)
-                backdropNs = System.nanoTime()
+                // moves, at its own rate, and the clock's seconds still tick over. With the
+                // motion setting off it stays still and the loop just idles.
+                if (settings.motion) {
+                    delay(BACKGROUND_FRAME_MS)
+                    backdropNs = System.nanoTime()
+                } else {
+                    delay(200)
+                }
                 val sec = currentPosition(repository, settings) / 1_000L
                 if (sec != lastSec) {
                     lastSec = sec
@@ -310,7 +315,9 @@ private fun LyricsScreen(
                         }
                         if (snapped >= 0 && settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    if (nanos - lastBackdropNs >= BACKGROUND_FRAME_NS) {
+                    // The backdrop moves at its own 24 fps — and not at all when the motion
+                    // setting is off, where every redraw would draw the same still picture.
+                    if (settings.motion && nanos - lastBackdropNs >= BACKGROUND_FRAME_NS) {
                         lastBackdropNs = nanos
                         backdropNs = nanos
                     }
