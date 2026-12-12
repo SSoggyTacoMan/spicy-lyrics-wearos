@@ -104,15 +104,16 @@ internal class LyricsFrame(val style: AnimStyle) {
         } else {
             val active = activeRow(layout, poses, positionMs)
             if (active >= 0) {
-                val room = roomBefore(layout, active, positionMs)
+                // The next line after the song's place, and the room before it: the move into a
+                // line takes longer the more room there is before it, as the phone times it.
+                val next = layout.rows.indexOfFirst { it is LyricsLayout.Vocal && it.startMs > positionMs }
+                val goalRow = if (next >= 0) next else active
+                val room = roomBefore(layout, goalRow, positionMs)
                 val duration = RippleScroll.durationFor(room)
                 // The move starts before the line does, as far ahead as it takes, so the words
                 // arrive with the voice rather than after it.
-                val lead = layout.rows.firstOrNull {
-                    it is LyricsLayout.Vocal && it.startMs > positionMs &&
-                        it.startMs - positionMs <= duration
-                }
-                val goal = lead?.index ?: active
+                val lead = next >= 0 && layout.rows[next].startMs - positionMs <= minOf(duration, room.toFloat())
+                val goal = if (lead) next else active
                 val target = focusFor(layout, goal)
                 val current = scroll.offset(goal, nowMs)
                 // A seek or a new song: taken at once, so the whole song doesn't slide past.
