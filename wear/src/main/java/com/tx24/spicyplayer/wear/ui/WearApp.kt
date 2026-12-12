@@ -322,6 +322,11 @@ private fun LyricsScreen(
                         if (row != sungRow) {
                             sungRow = row
                             sungLine = lineTextAt(l, row)
+                            // A soft tick as each line is reached, so the lyrics' pace is felt as
+                            // well as seen; the crown's own crossings tick as before.
+                            if (settings.haptics && row >= 0 && state.clock?.playing == true) {
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            }
                         }
                         if (snapped >= 0 && settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
