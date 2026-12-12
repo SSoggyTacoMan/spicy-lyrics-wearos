@@ -145,4 +145,14 @@ class WearAnimatorTest {
         assertTrue(out[100] === out[150])
     }
 
+    @Test fun `with motion off, rows far from the song share one pose too`() {
+        val rows = List(200) { line(it, it * 4_000L, it * 4_000L + 3_000L, word(it * 4_000L, it * 4_000L + 2_000L)) }
+        val animator = WearAnimator()
+        val poses = animator.step(rows, 1_000, 0.016f, Motion.None)
+        assertEquals(rows.size, poses.size)
+        assertTrue(poses[100] === poses[150])
+        // The rows near the song still get their own poses.
+        assertTrue(poses[0] !== poses[1])
+    }
+
 }

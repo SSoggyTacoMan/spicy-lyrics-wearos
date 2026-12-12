@@ -175,7 +175,26 @@ class WearAnimator {
     ): List<LinePose> {
         val poses = out ?: ArrayList(lines.size)
         poses.clear()
+        // Like Bloom's, only the rows near the song get real poses; the rest share one.
+        var focusRow = lines.firstOrNull { stateAt(positionMs, it.startMs, it.endMs) == ElementState.Active }?.row
+        if (focusRow == null) {
+            focusRow = lines.lastOrNull { it.startMs <= positionMs }?.row ?: lines.firstOrNull()?.row
+        }
+        val far = LinePose(
+            state = ElementState.NotSung,
+            opacity = REST_OPACITY,
+            scale = 1f,
+            blur = 0f,
+            fill = -50f,
+            glow = 0f,
+            words = NO_WORDS,
+            dots = NO_DOTS,
+        )
         for (line in lines) {
+            if (focusRow != null && abs(line.row - focusRow) > ANIMATED_ROWS) {
+                poses += far
+                continue
+            }
             val state = stateAt(positionMs, line.startMs, line.endMs)
             val active = state == ElementState.Active
             val rest = if (line.background) REST_BACKGROUND else REST_OPACITY
