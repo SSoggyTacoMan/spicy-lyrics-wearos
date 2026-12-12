@@ -555,9 +555,9 @@ private fun LyricsPage(
         if (!ambient) ScreenBackdrop(state, settings, backdropNs)
         when {
             showsLyrics && timeline != null && layout != null && ambient ->
-                AmbientLine(timeline, positionProvider(), metrics)
+                AmbientLine(timeline, positionProvider(), metrics, settings)
             ambient && staticPage && timeline != null ->
-                AmbientLine(timeline, positionProvider(), metrics)
+                AmbientLine(timeline, positionProvider(), metrics, settings)
             showsLyrics && timeline != null && layout != null -> LyricsCanvas(
                 layout = layout,
                 timeline = timeline,
@@ -671,6 +671,7 @@ private fun AmbientLine(
     timeline: WearTimeline,
     positionMs: Long,
     metrics: com.tx24.spicyplayer.wear.ui.theme.WatchMetrics,
+    settings: WearSettings,
 ) {
     // Lyrics with no timing have no line being sung: ambient shows the song's first line.
     val row = if (timeline.synced) {
@@ -678,9 +679,15 @@ private fun AmbientLine(
     } else {
         timeline.rows.filterIsInstance<WearTimeline.Vocal>().firstOrNull()
     }
-    val text = row?.lead?.words?.joinToString(separator = "") { word ->
-        (if (word.attached) "" else " ") + word.text
-    }?.trim().orEmpty()
+    val lead = row?.lead
+    val text = when {
+        // The same text the lyrics screen draws, translation included when it replaces.
+        lead != null && settings.translationMode == TranslationMode.Replace && !lead.translation.isNullOrBlank() ->
+            lead.translation!!.trim()
+        else -> lead?.words?.joinToString(separator = "") { word ->
+            (if (word.attached) "" else " ") + word.text
+        }?.trim().orEmpty()
+    }
     Column(
         Modifier.fillMaxSize().padding(horizontal = metrics.diameterDp.dp * 0.105f),
         verticalArrangement = Arrangement.Center,
