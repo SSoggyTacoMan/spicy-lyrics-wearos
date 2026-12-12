@@ -81,6 +81,33 @@ internal object Demo {
         return bitmap
     }
 
+    /**
+     * The same words with no timing at all, for looking at the static-lyrics page: every word is
+     * untimed, and one line carries a pronunciation to show the under-line.
+     */
+    fun staticLyrics(track: WearTrack): WearLyrics = WearLyrics(
+        key = track.key,
+        status = WearStatus.READY,
+        type = WearSyncType.STATIC,
+        lines = specs.map { spec ->
+            WearLine(
+                startMs = 0,
+                endMs = 0,
+                words = spec.text.split(' ').filter(String::isNotBlank).mapIndexed { i, word ->
+                    val romanized = if (spec.text.startsWith("Midni")) when (word) {
+                        "Midni-i-i-ight" -> "mid-nai-i-i-t"
+                        else -> null
+                    } else null
+                    WearWord(word, 0, 0, attached = false, romanized = romanized)
+                },
+                background = false,
+                opposite = spec.opposite,
+                translation = if (spec.text.startsWith("Midnight city")) "La ville de minuit" else null,
+            )
+        },
+        credit = WearCredit(provider = "Spicy Lyrics", source = "Spicy Lyrics", maker = "demo", uploader = "demo"),
+    )
+
     fun track(): WearTrack = WearTrack(
         key = "demo\u001fspicy lyrics",
         title = SONG,
