@@ -268,6 +268,20 @@ a minute after the last heartbeat.
 - **"Open on the phone"** button on the watch's Settings → Phone, wiring the previously dead
   `OPEN_ON_PHONE` command to launching the phone's lyrics screen.
 
+### 3.14 Sixth pass
+
+- **Held words swell on real songs too:** the bridge now synthesizes letter times for words the
+  source timed as whole words, mirroring the phone's `LetterSynthesizer` Bloom rules (held ≥ 1 s,
+  2–7 graphemes, not RTL, never background; window +21/−40 ms), so word-synced lyrics get the
+  letter-by-letter swell without syllable timing. `HeldWordLetters` in `:app`, 9 unit tests.
+- **Translation can replace the line** on the watch (Off / Under / Replace), like the phone: the
+  translation is drawn as the line's text, timed as a whole, in the synced and static pages.
+- **Sideways swipe on the lyrics page dismisses the app** (the pager's first page has no page
+  before it); vertical drags keep browsing/scrolling, and the swipe is off with the transport
+  open or in ambient.
+- Settings → Now shows the songwriters under the lyrics credit ("Written by: …"), matching the
+  phone's footer.
+
 ### 3.12 Fourth pass
 
 - **No-timing demo** (`DEMO_STATIC` / "Demo, no timing" button) with a romanization and a
@@ -355,12 +369,12 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
       (refresh on song change today).
 - [x] Complication: monochromatic (the app's mark) and ranged (song progress) variants, advertised
       in the manifest alongside the text types.
-- [ ] Swipe-to-dismiss from the lyrics page (currently the pager owns horizontal swipes).
+- [x] Swipe-to-dismiss from the lyrics page (a sideways swipe on the first page, where the pager has no page before it).
 - [x] Seek by tapping a line **without** browsing first — a tap on a line that isn't the one
       being sung seeks there; the song's own line still opens the transport.
 - [x] Lyrics for **static** lyrics (no timing): a scrolling text page (crown/drag), no word
       poses stepped and no whole-song measurement for them.
-- [ ] Language/translation controls on the watch (only the mode is exposed today).
+- [x] Translation mode on the watch: Off / Under / Replace (Replace draws the translation, timed as a whole).
 - [x] A "sync nudge" while the lyrics are on screen: −/+ 50 ms in the transport under the meta
       line, live on the watch's clock.
 
@@ -371,7 +385,7 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
 - [ ] Release signing: one keystore for both APKs (the Data Layer requires the same signature).
 - [ ] A release CI job producing both APKs, versioned together.
 - [ ] Play Store listing for the watch app (Wear OS, phone app required).
-- [ ] Attribution: the credit line is in the lyrics' data; show it in a settings "About".
+- [x] Attribution: the credit line (provider, uploader/maker, songwriters) shows under Settings → Now.
 - [ ] Rotate any key that was ever pasted into a chat; use `sl_pk_` publishable keys only.
 
 ### Backlog (not scheduled)
