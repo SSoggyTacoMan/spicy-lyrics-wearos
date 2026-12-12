@@ -338,15 +338,17 @@ internal object WearBridge : WatchFeed {
     private fun watchLines(lines: List<TimedLine>): List<WearLine> = lines
         .filter { it.role != LineRole.INTERLUDE }
         .map { line ->
+            val held = HeldWordLetters.forWords(line.words, line.role == LineRole.BACKGROUND)
             WearLine(
                 startMs = line.startMs,
                 endMs = line.endMs,
-                words = line.words.map { word ->
+                words = line.words.mapIndexed { index, word ->
                     WearWord(
                         word.text, word.startMs, word.endMs, word.attached, word.romanized,
                         // A word sung in syllables carries its letters' own times, so the watch's
-                        // fill can keep their pace.
-                        letters = word.letters.map { WearLetter(it.char, it.startMs, it.endMs) },
+                        // fill can keep their pace; a long held word gets them synthesized below.
+                        letters = (word.letters.ifEmpty { held[index] })
+                            .map { WearLetter(it.char, it.startMs, it.endMs) },
                     )
                 },
                 background = line.role == LineRole.BACKGROUND,
