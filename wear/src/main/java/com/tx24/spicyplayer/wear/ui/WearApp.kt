@@ -489,7 +489,8 @@ private fun LyricsPage(
                     askNote = if (state.connected) "Asking the phone…" else "Looking for the phone…"
                     repository.askForState()
                 },
-                onDemo = if (BuildConfig.DEMO) repository::startDemo else null,
+                onDemo = if (BuildConfig.DEMO) ({ repository.startDemo() }) else null,
+                onDemoStatic = if (BuildConfig.DEMO) ({ repository.startDemo(static = true) }) else null,
             )
         }
         if (!ambient) {
@@ -985,6 +986,7 @@ private fun Notice(
     askNote: String?,
     onAsk: () -> Unit,
     onDemo: (() -> Unit)? = null,
+    onDemoStatic: (() -> Unit)? = null,
 ) {
     val track = state.track
     val (title, body) = when {
@@ -1063,6 +1065,15 @@ private fun Notice(
                             contentColor = Color.Black,
                         ),
                     ) { Text("Demo song", style = MaterialTheme.typography.labelMedium) }
+                }
+                if (onDemoStatic != null) {
+                    Button(
+                        onClick = onDemoStatic,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WearColors.SurfaceHigh,
+                            contentColor = WearColors.Text,
+                        ),
+                    ) { Text("Demo, no timing", style = MaterialTheme.typography.labelMedium) }
                 }
                 Button(
                     onClick = onAsk,

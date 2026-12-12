@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * than a flicker.
  */
 const val ACTION_DEMO = "com.tx24.spicyplayer.wear.DEMO"
+/** The demo with lyrics that have no timing, for the static page. */
+const val ACTION_DEMO_STATIC = "com.tx24.spicyplayer.wear.DEMO_STATIC"
 /** The tile's play/pause button opens the app with this action. */
 const val ACTION_TOGGLE_PLAY = "com.tx24.spicyplayer.wear.TOGGLE_PLAY"
 /** The activity-alias the tile's play/pause button launches (see the manifest). */
@@ -51,6 +53,7 @@ class WearActivity : ComponentActivity() {
         // The demo before start(): start() skips the cached song while the demo runs, so the cache
         // (read asynchronously) can't land on top of the made-up one.
         if (intent?.action == ACTION_DEMO) repo.startDemo()
+        if (intent?.action == ACTION_DEMO_STATIC) repo.startDemo(static = true)
         repo.start()
         // The tile's play/pause button: toggle the phone's player (or the demo) and show the app.
         if (intent?.action == ACTION_TOGGLE_PLAY || intent?.component?.className == TILE_TOGGLE_ALIAS) {
@@ -135,6 +138,7 @@ class WearActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == ACTION_DEMO) repository?.startDemo()
+        if (intent.action == ACTION_DEMO_STATIC) repository?.startDemo(static = true)
         if (intent.action == ACTION_TOGGLE_PLAY || intent.component?.className == TILE_TOGGLE_ALIAS) {
             repository?.command(com.tx24.spicyplayer.wear.proto.WearCommandType.PLAY_PAUSE)
         }

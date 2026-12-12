@@ -82,14 +82,16 @@ internal class WatchRepository private constructor(private val context: Context)
     @Volatile private var demoOriginMs = 0L
     @Volatile private var demoPaused = false
     @Volatile private var demoPausedAtMs = 0L
+    @Volatile private var demoStatic = false
     val demo: Boolean get() = BuildConfig.DEMO && demoOriginMs != 0L
 
-    fun startDemo() {
+    fun startDemo(static: Boolean = false) {
         if (!BuildConfig.DEMO) return
         demoOriginMs = SystemClock.elapsedRealtime()
         demoPaused = false
+        demoStatic = static
         val track = Demo.track()
-        val lyrics = Demo.lyrics(track)
+        val lyrics = if (static) Demo.staticLyrics(track) else Demo.lyrics(track)
         val clock = Demo.clock(track, 0L, demoOriginMs, playing = true)
         this.clock.update(clock, 0L, demoOriginMs)
         _state.value = State(
