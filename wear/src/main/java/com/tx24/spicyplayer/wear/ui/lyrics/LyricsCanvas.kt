@@ -89,6 +89,8 @@ internal fun LyricsCanvas(
     fadePrevious: Boolean,
     frame: LyricsFrame,
     positionProvider: () -> Long,
+    /** False while the transport covers the lyrics: nothing is drawn, so no word is posed either. */
+    visible: Boolean = true,
     /** Tapping a line jumps to it; the song's own line still opens the transport. */
     tapToSeek: Boolean,
     onSeek: (Long) -> Unit,
@@ -172,6 +174,8 @@ internal fun LyricsCanvas(
     ) {
         // Read in the draw block, so the canvas redraws every frame the page's clock ticks.
         version.value
+        // Hidden under the transport: draw nothing at all.
+        if (!visible) return@Canvas
         drawRows(
             layout = layout,
             poses = frame.poses,

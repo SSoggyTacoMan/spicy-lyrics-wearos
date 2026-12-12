@@ -55,6 +55,17 @@ internal class LyricsFrame(val style: AnimStyle) {
     /** Nothing is moving: the song is paused or between words, the scroll has settled, no finger. */
     val quiet: Boolean get() = standing && !browsing && stillFrames > QUIET_FRAMES
 
+    /**
+     * One frame with the transport up over the lyrics: the ring's clock ticks (so the ring and
+     * the seconds redraw), but no word is posed — the lyrics are hidden, and posing them would
+     * be most of a watch's frame budget for nothing.
+     */
+    fun tickChrome(nowMs: Long) {
+        this.nowMs = nowMs
+        lastFrameMs = nowMs
+        posesVersion++
+    }
+
     /** Called while asleep: anything that should start the frames again clears the count. */
     fun wakeIfMoved(positionMs: Long) {
         if (positionMs != lastPositionMs || browsing) {

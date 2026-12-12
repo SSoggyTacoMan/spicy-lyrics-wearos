@@ -298,13 +298,18 @@ private fun LyricsScreen(
             } else {
                 withFrameNanos { nanos ->
                     val position = currentPosition(repository, settings)
-                    val snapped = frame.tick(l, position, nanos / 1_000_000, motion, settings.fadePrevious)
-                    val row = activeRow(l, frame.poses, position)
-                    if (row != sungRow) {
-                        sungRow = row
-                        sungLine = lineTextAt(l, row)
+                    if (controls) {
+                        // The transport covers the lyrics: tick the chrome clock only.
+                        frame.tickChrome(nanos / 1_000_000)
+                    } else {
+                        val snapped = frame.tick(l, position, nanos / 1_000_000, motion, settings.fadePrevious)
+                        val row = activeRow(l, frame.poses, position)
+                        if (row != sungRow) {
+                            sungRow = row
+                            sungLine = lineTextAt(l, row)
+                        }
+                        if (snapped >= 0 && settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    if (snapped >= 0 && settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (nanos - lastBackdropNs >= BACKGROUND_FRAME_NS) {
                         lastBackdropNs = nanos
                         backdropNs = nanos
@@ -460,6 +465,7 @@ private fun LyricsPage(
                 fadePrevious = settings.fadePrevious,
                 frame = frame,
                 positionProvider = positionProvider,
+                visible = lyricAlpha > 0.01f,
                 tapToSeek = settings.tapToSeek,
                 onSeek = { target -> if (settings.tapToSeek) repository.seekTo(target) },
                 onTap = { onControls(true) },
