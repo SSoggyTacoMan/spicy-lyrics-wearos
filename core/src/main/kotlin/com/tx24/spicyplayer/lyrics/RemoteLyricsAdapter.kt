@@ -40,7 +40,12 @@ object RemoteLyricsAdapter {
                     startMs = line.startMs,
                     endMs = line.endMs,
                     words = line.words.map { word ->
-                        TimedWord(word.text, word.startMs, word.endMs, word.isPartOfWord, word.romanizedText)
+                        TimedWord(
+                            word.text, word.startMs, word.endMs, word.isPartOfWord, word.romanizedText,
+                            // A word sung in syllables keeps its letters' own times, so renderers
+                            // that follow them (the watch's fill, the phone's swell) can.
+                            letters = word.letters.map { TimedLetter(it.char, it.startMs, it.endMs) },
+                        )
                     },
                     role = line.role,
                     groupId = line.groupId,

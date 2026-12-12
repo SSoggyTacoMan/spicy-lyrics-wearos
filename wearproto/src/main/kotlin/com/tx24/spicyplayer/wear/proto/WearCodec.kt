@@ -13,7 +13,7 @@ import java.util.zip.GZIPOutputStream
  * A payload of another version reads as null, so the phone and the watch can update apart.
  */
 object WearCodec {
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun encodeTrack(track: WearTrack): ByteArray = write { out ->
         out.writeUTF(track.key)
@@ -65,8 +65,20 @@ object WearCodec {
                     out.writeUTF(word.text)
                     out.writeSignedVarLong(word.startMs - line.startMs)
                     out.writeVarLong((word.endMs - word.startMs).coerceAtLeast(0L))
-                    out.writeByte((if (word.attached) 1 else 0) or (if (word.romanized != null) 2 else 0))
+                    out.writeByte(
+                        (if (word.attached) 1 else 0) or
+                            (if (word.romanized != null) 2 else 0) or
+                            (if (word.letters.isNotEmpty()) 4 else 0),
+                    )
                     word.romanized?.let(out::writeUTF)
+                    if (word.letters.isNotEmpty()) {
+                        out.writeVarLong(word.letters.size.toLong())
+                        for (letter in word.letters) {
+                            out.writeUTF(letter.char)
+                            out.writeSignedVarLong(letter.startMs - word.startMs)
+                            out.writeVarLong((letter.endMs - letter.startMs).coerceAtLeast(0L))
+                        }
+                    }
                 }
             }
             val credit = lyrics.credit
@@ -108,7 +120,14 @@ object WearCodec {
                         val wordEnd = wordStart + input.readVarLong()
                         val wordFlags = input.readUnsignedByte()
                         val romanized = if (wordFlags and 2 != 0) input.readUTF() else null
-                        WearWord(text, wordStart, wordEnd, wordFlags and 1 != 0, romanized)
+                        val letters = if (wordFlags and 4 != 0) {
+                            List(input.readVarLong().toInt()) {
+                                val char = input.readUTF()
+                                val letterStart = wordStart + input.readSignedVarLong()
+                                WearLetter(char, letterStart, letterStart + input.readVarLong())
+                            }
+                        } else emptyList()
+                        WearWord(text, wordStart, wordEnd, wordFlags and 1 != 0, romanized, letters)
                     }
                     WearLine(start, end, words, flags and 1 != 0, group, flags and 2 != 0, flags and 4 != 0, translation)
                 }

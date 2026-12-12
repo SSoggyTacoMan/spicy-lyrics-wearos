@@ -13,7 +13,14 @@ class WearCodecTest {
         lines = listOf(
             WearLine(
                 1_000, 3_000,
-                listOf(WearWord("Hel", 1_000, 1_400, false), WearWord("lo", 1_400, 1_800, true, "ro"), WearWord("world", 2_000, 3_000, false)),
+                listOf(
+                    WearWord("Hel", 1_000, 1_400, false),
+                    WearWord("lo", 1_400, 1_800, true, "ro"),
+                    WearWord(
+                        "world", 2_000, 3_000, false,
+                        letters = listOf(WearLetter("w", 2_000, 2_200), WearLetter("o", 2_200, 2_600), WearLetter("rld", 2_600, 3_000)),
+                    ),
+                ),
                 groupId = 3, translation = "Hallo Welt",
             ),
             WearLine(1_200, 2_800, listOf(WearWord("(ooh)", 1_200, 2_800, false)), background = true, groupId = 3, opposite = true),
@@ -54,6 +61,21 @@ class WearCodecTest {
         assertNull(WearCodec.decodeTrack(bytes))
         assertNull(WearCodec.decodeLyrics(byteArrayOf(99, 1, 2)))
         assertNull(WearCodec.decodeClock(ByteArray(0)))
+    }
+
+    @Test fun letterTimesSurviveTheWire() {
+        val round = WearCodec.decodeLyrics(WearCodec.encodeLyrics(lyrics))!!
+        val world = round.lines[0].words[2]
+        assertEquals(listOf(WearLetter("w", 2_000, 2_200), WearLetter("o", 2_200, 2_600), WearLetter("rld", 2_600, 3_000)), world.letters)
+    }
+
+    @Test fun lettersCostBytesOnlyWhenThereAreLetters() {
+        val plain = WearLyrics("k", WearStatus.READY, WearSyncType.SYLLABLE, listOf(WearLine(0, 4_000, listOf(WearWord("world", 0, 4_000, false)))))
+        val withLetters = plain.copy(lines = listOf(plain.lines[0].copy(words = listOf(
+            WearWord("world", 0, 4_000, false, letters = listOf(WearLetter("w", 0, 1_000), WearLetter("orld", 1_000, 4_000))),
+        ))))
+        assertTrue(WearCodec.encodeLyrics(withLetters).size > WearCodec.encodeLyrics(plain).size)
+        assertEquals(withLetters, WearCodec.decodeLyrics(WearCodec.encodeLyrics(withLetters)))
     }
 
     @Test fun credit() {

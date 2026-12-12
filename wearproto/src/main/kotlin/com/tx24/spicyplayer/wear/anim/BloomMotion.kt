@@ -139,6 +139,26 @@ object BloomMotion {
         return edges
     }
 
+    /**
+     * How far across a merged word the light is (0 to 1) when its letters keep their syllables'
+     * pace: each letter fills over its own time, so a long syllable takes longer to cross.
+     */
+    fun pacedShare(letterStarts: LongArray, letterEnds: LongArray, letterX: FloatArray, letterW: FloatArray, t: Double): Double? {
+        val n = letterStarts.size
+        if (n == 0 || letterX.size != n || letterW.size != n) return null
+        val width = letterX[n - 1] + letterW[n - 1]
+        if (width <= 0f) return null
+        var x = 0.0
+        for (j in 0 until n) {
+            if (t < letterStarts[j]) break
+            val length = letterEnds[j] - letterStarts[j]
+            val filled = if (length > 0) minOf(1.0, (t - letterStarts[j]) / length) else 1.0
+            x = letterX[j] + letterW[j] * filled
+            if (filled < 1) break
+        }
+        return minOf(1.0, x / width)
+    }
+
     /** The fill position of a box at [x], [width] wide, for an [edge]: -50 fully dim, 100 fully lit. */
     fun gradientPosition(edge: Double, x: Float, width: Float, fade: Float): Float {
         if (edge == Double.NEGATIVE_INFINITY) return -50f

@@ -20,6 +20,7 @@ import com.tx24.spicyplayer.wear.proto.WearCommand
 import com.tx24.spicyplayer.wear.proto.WearCommandType
 import com.tx24.spicyplayer.wear.proto.WearCredit
 import com.tx24.spicyplayer.wear.proto.WearLine
+import com.tx24.spicyplayer.wear.proto.WearLetter
 import com.tx24.spicyplayer.wear.proto.WearLyrics
 import com.tx24.spicyplayer.wear.proto.WearPaths
 import com.tx24.spicyplayer.wear.proto.WearStatus
@@ -340,7 +341,12 @@ internal object WearBridge : WatchFeed {
                 startMs = line.startMs,
                 endMs = line.endMs,
                 words = line.words.map { word ->
-                    WearWord(word.text, word.startMs, word.endMs, word.attached, word.romanized)
+                    WearWord(
+                        word.text, word.startMs, word.endMs, word.attached, word.romanized,
+                        // A word sung in syllables carries its letters' own times, so the watch's
+                        // fill can keep their pace.
+                        letters = word.letters.map { WearLetter(it.char, it.startMs, it.endMs) },
+                    )
                 },
                 background = line.role == LineRole.BACKGROUND,
                 groupId = line.groupId ?: -1,

@@ -29,6 +29,9 @@ class AnimWordGeometry(
     val rowStart: Boolean,
     val rowEnd: Boolean,
     val letters: Int,
+    /** Where each sung letter sits inside the word's own layout, for the syllables' own pace. */
+    val letterX: FloatArray = FloatArray(0),
+    val letterW: FloatArray = FloatArray(0),
 )
 
 /**
@@ -41,6 +44,8 @@ class AnimLine(
     val endMs: Long,
     /** The line's words, in the order they're drawn. Empty for a break. */
     val words: List<AnimSpan> = emptyList(),
+    /** Each word's letters and their own times, when it is sung syllable by syllable. */
+    val letters: List<List<AnimSpan>> = emptyList(),
     /** A break's three dots; empty for a line. */
     val dots: List<AnimSpan> = emptyList(),
     /** Timed only as a whole line, so it fills top to bottom instead of word by word. */
@@ -333,7 +338,20 @@ class WearAnimator {
                 rowEnd = g.rowEnd,
             )
         }
-        val edges = BloomMotion.sweepEdges(spans, starts, ends, fade, positionMs.toDouble())
+        // A word sung syllable by syllable keeps its letters' own pace across the fill's edge.
+        val edges = BloomMotion.sweepEdges(spans, starts, ends, fade, positionMs.toDouble()) { i ->
+            val letterSpans = line.letters.getOrNull(i).orEmpty()
+            val g = line.geometry.getOrNull(i)
+            if (letterSpans.size >= 2 && g != null && g.letterX.size == letterSpans.size) {
+                BloomMotion.pacedShare(
+                    LongArray(letterSpans.size) { letterSpans[it].startMs },
+                    LongArray(letterSpans.size) { letterSpans[it].endMs },
+                    g.letterX,
+                    g.letterW,
+                    positionMs.toDouble(),
+                )
+            } else null
+        }
         return line.words.mapIndexed { i, span ->
             val g = line.geometry.getOrNull(i)
             val fill = if (g != null) {

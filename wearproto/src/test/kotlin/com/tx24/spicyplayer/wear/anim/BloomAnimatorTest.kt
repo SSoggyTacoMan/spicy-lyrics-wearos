@@ -160,6 +160,42 @@ class BloomAnimatorTest {
         assertTrue("fading: mid $midLit, late $lateLit", lateLit < midLit && lateLit > 0.05f)
     }
 
+    @Test fun `a word sung in syllables fills at its letters' own pace`() {
+        // "wo…": "w" 0–1000 then "o…" 1000–4000, each letter 75 px of the 150 px word.
+        val letterSpans = listOf(listOf(AnimSpan(0, 1_000), AnimSpan(1_000, 4_000)))
+        val geometry = listOf(
+            AnimWordGeometry(
+                x = 0f, width = 150f, row = 0, rowStart = true, rowEnd = true, letters = 5,
+                letterX = floatArrayOf(0f, 75f), letterW = floatArrayOf(75f, 75f),
+            ),
+        )
+        val plainGeometry = listOf(
+            AnimWordGeometry(x = 0f, width = 150f, row = 0, rowStart = true, rowEnd = true, letters = 5),
+        )
+        val withLetters = listOf(AnimLine(0, 0, 4_000, listOf(word(0, 4_000)), letters = letterSpans, geometry = geometry))
+        val plain = listOf(AnimLine(0, 0, 4_000, listOf(word(0, 4_000)), geometry = plainGeometry))
+        val animator = WearAnimator()
+        // At 2 s the word is half over by its own time, but the first letter is done and the long
+        // second one only a third through, so the paced edge runs well ahead of the even one.
+        val paced = step(animator, withLetters, 2_000).words[0].fill
+        val even = step(animator, plain, 2_000).words[0].fill
+        assertTrue("paced $paced should run ahead of even $even", paced > even + 15f)
+    }
+
+    @Test fun `paced share follows each letter's own time`() {
+        val starts = longArrayOf(0, 1_000, 2_600)
+        val ends = longArrayOf(1_000, 2_600, 4_000)
+        val x = floatArrayOf(0f, 50f, 100f)
+        val w = floatArrayOf(50f, 50f, 50f)
+        // Halfway through "w": a third of the word's width.
+        assertEquals(25.0 / 150.0, BloomMotion.pacedShare(starts, ends, x, w, 500.0)!!, 1e-6)
+        // "w" done, "o" 5/8 through: 50 + 50·5/8 of 150.
+        assertEquals((50.0 + 50.0 * 0.625) / 150.0, BloomMotion.pacedShare(starts, ends, x, w, 2_000.0)!!, 1e-6)
+        assertEquals(1.0, BloomMotion.pacedShare(starts, ends, x, w, 9_000.0)!!, 1e-6)
+        assertEquals(0.0, BloomMotion.pacedShare(starts, ends, x, w, -5.0)!!, 1e-6)
+        assertEquals(null, BloomMotion.pacedShare(longArrayOf(0), ends, x, w, 0.0))
+    }
+
     @Test fun `the edge is where the sweep math puts it`() {
         // A word 100px wide, one second long: at half its time the fade's middle has crossed.
         val edge = BloomMotion.sweepEdges(

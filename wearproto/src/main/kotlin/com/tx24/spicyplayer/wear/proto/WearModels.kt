@@ -37,6 +37,13 @@ enum class WearSyncType { SYLLABLE, LINE, STATIC }
 /** Why the watch shows what it does in place of lyrics, or [READY]. */
 enum class WearStatus { WAITING, NO_ACCESS, NO_SONG_INFO, LOOKING, READY, NO_LYRICS, FAILED }
 
+/** One letter of a word sung in syllables: its own text and its own time. */
+data class WearLetter(
+    val char: String,
+    val startMs: Long,
+    val endMs: Long,
+)
+
 data class WearWord(
     val text: String,
     val startMs: Long,
@@ -44,6 +51,8 @@ data class WearWord(
     /** Joined to the word before it with no space (a syllable of the same word). */
     val attached: Boolean,
     val romanized: String? = null,
+    /** The word's letters and their own times, when it is sung syllable by syllable. */
+    val letters: List<WearLetter> = emptyList(),
 )
 
 data class WearLine(

@@ -198,12 +198,17 @@ internal class LyricsLayout(
         startMs = line.startMs,
         endMs = endMs,
         words = line.words.map { AnimSpan(it.startMs, it.endMs) },
+        letters = line.words.map { word -> word.letters.map { AnimSpan(it.startMs, it.endMs) } },
         lineTimed = line.lineTimed,
         background = line.background,
         geometry = painted.words.mapIndexed { index, word ->
             val wordRow = painted.lit.getLineForOffset(word.startOffset)
             val previousRow = painted.words.getOrNull(index - 1)?.let { painted.lit.getLineForOffset(it.startOffset) }
             val nextRow = painted.words.getOrNull(index + 1)?.let { painted.lit.getLineForOffset(it.startOffset) }
+            // The letters' own boxes, for the fill to keep their pace — only when the word is
+            // drawn as its own text, not swapped for its romanization.
+            val source = line.words.getOrNull(index)
+            val (letterX, letterW) = letterBoxes(word, source)
             AnimWordGeometry(
                 x = word.box.left,
                 width = word.box.width,
@@ -211,9 +216,36 @@ internal class LyricsLayout(
                 rowStart = previousRow == null || previousRow != wordRow,
                 rowEnd = nextRow == null || nextRow != wordRow,
                 letters = word.layout.layoutInput.text.text.count { it.isLetterOrDigit() },
+                letterX = letterX,
+                letterW = letterW,
             )
         },
     )
+
+    /**
+     * Each sung letter's box inside the word's own measured layout, when the source word carries
+     * letter times and is drawn as its own text; empty arrays make the fill fall back to the
+     * word's own even pace.
+     */
+    private fun letterBoxes(word: Word, source: WearWord?): Pair<FloatArray, FloatArray> {
+        val letters = source?.letters.orEmpty()
+        val text = word.layout.layoutInput.text.text
+        if (letters.isEmpty() || source == null || text != source.text) return FloatArray(0) to FloatArray(0)
+        if (letters.sumOf { it.char.length } != text.length) return FloatArray(0) to FloatArray(0)
+        val xs = FloatArray(letters.size)
+        val ws = FloatArray(letters.size)
+        var offset = 0
+        for ((i, letter) in letters.withIndex()) {
+            val from = offset.coerceAtMost(text.length - 1)
+            val to = (offset + letter.char.length).coerceAtMost(text.length)
+            val box = runCatching { word.layout.getBoundingBox(from) }.getOrNull() ?: return FloatArray(0) to FloatArray(0)
+            val endBox = runCatching { word.layout.getBoundingBox((to - 1).coerceAtLeast(from)) }.getOrNull()
+            xs[i] = box.left
+            ws[i] = ((endBox?.right ?: box.right) - box.left).coerceAtLeast(1f)
+            offset += letter.char.length
+        }
+        return xs to ws
+    }
 
     private fun line(
         line: WearLine,

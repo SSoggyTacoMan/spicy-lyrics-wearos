@@ -11,6 +11,7 @@ import android.graphics.Shader
 import com.tx24.spicyplayer.wear.proto.WearClock
 import com.tx24.spicyplayer.wear.proto.WearCredit
 import com.tx24.spicyplayer.wear.proto.WearLine
+import com.tx24.spicyplayer.wear.proto.WearLetter
 import com.tx24.spicyplayer.wear.proto.WearLyrics
 import com.tx24.spicyplayer.wear.proto.WearStatus
 import com.tx24.spicyplayer.wear.proto.WearSyncType
@@ -125,7 +126,16 @@ internal object Demo {
             val length = slot * 0.86f
             val held = !background && wordIndex == words.size / 2 && words.size > 3
             val wordEnd = at + (if (held) length * 1.5f else length).toLong()
-            WearWord(word, at, wordEnd, attached = false).also { at = wordEnd + (slot * 0.14f).toLong() }
+            // The held word is sung syllable by syllable: each letter takes its share of the word.
+            val letters = if (held && word.length > 2) {
+                val each = (wordEnd - at).coerceAtLeast(1L) / word.length
+                var letterAt = at
+                word.map { ch ->
+                    val end = if (ch == word.last()) wordEnd else letterAt + each
+                    WearLetter(ch.toString(), letterAt, end).also { letterAt = end }
+                }
+            } else emptyList()
+            WearWord(word, at, wordEnd, attached = false, letters = letters).also { at = wordEnd + (slot * 0.14f).toLong() }
         }
         return WearLine(
             startMs = startMs,

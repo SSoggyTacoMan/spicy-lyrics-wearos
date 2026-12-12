@@ -76,7 +76,6 @@ internal class WatchRepository private constructor(private val context: Context)
     private var capabilityListener: CapabilityClient.OnCapabilityChangedListener? = null
     private var phone: Node? = null
     private var pendingClock: WearClock? = null
-    private var lastClockSeq = -1L
     private val cacheDir = File(context.filesDir, "now-playing").apply { mkdirs() }
 
     /** Debug builds: a made-up song so the screen can be seen without a phone. */
@@ -343,7 +342,6 @@ internal class WatchRepository private constructor(private val context: Context)
             pendingClock = clock
             return
         }
-        lastClockSeq = clock.seq
         _state.value = _state.value.copy(clock = clock)
         val now = SystemClock.elapsedRealtime()
         sync.onWallClock(clock, now, System.currentTimeMillis())
