@@ -320,7 +320,8 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
 
 ### P3 — the watch experience around the lyrics
 
-- [ ] Ongoing activity so the app is one tap from the watch face while music plays.
+- [x] Ongoing activity while the app is open and a song plays: the watch face lists the app, one
+      tap returns to the lyrics. Removed on stop, since the phone goes quiet then.
 - [x] Tile: play/pause action (a button that launches a toggle alias into the app; cover isn't
       possible — tile resources only take bundled resource ids), and a fresher current line
       (refresh on song change today).

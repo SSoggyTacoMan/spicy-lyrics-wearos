@@ -11,6 +11,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.ambient.AmbientLifecycleObserver
 import androidx.wear.ambient.AmbientLifecycleObserver.AmbientLifecycleCallback
+import com.tx24.spicyplayer.wear.data.OngoingSong
 import com.tx24.spicyplayer.wear.data.WatchRepository
 import com.tx24.spicyplayer.wear.settings.WearSettings
 import com.tx24.spicyplayer.wear.ui.WearApp
@@ -80,6 +81,20 @@ class WearActivity : ComponentActivity() {
             }
         }
 
+        // The now-playing ongoing activity: the watch face lists the app while a song plays, so
+        // one tap brings the lyrics back. It needs the notification grant on Android 13+.
+        OngoingSong.ask(this)
+        lifecycleScope.launch {
+            repo.state.collect { s ->
+                val track = s.track
+                if (track != null) {
+                    OngoingSong.show(this@WearActivity, track.title, track.artist, s.clock?.playing == true)
+                } else {
+                    OngoingSong.hide(this@WearActivity)
+                }
+            }
+        }
+
         setContent {
             val state by repo.state.collectAsStateWithLifecycle()
             // A change in Settings may need the phone to look the lyrics up again with
@@ -129,5 +144,6 @@ class WearActivity : ComponentActivity() {
         super.onStop()
         repository?.stop()
         repository?.command(com.tx24.spicyplayer.wear.proto.WearCommandType.BYE)
+        OngoingSong.hide(this)
     }
 }
