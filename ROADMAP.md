@@ -304,6 +304,9 @@ a minute after the last heartbeat.
   watch's translation mode (and the preview also follows romanization-Replace).
 - **Held-word synthesis matches the phone's junctions:** glued parts no longer merge across a
   hyphen/dash/slash or unspaced script (`startsNewWord` rule), with tests.
+- **One `WearLine.displayText`** (in `:wearproto`, 7 tests) decides what every non-canvas surface
+  shows — static page, ambient line, TalkBack announcement, tile, complication — so Replace modes
+  behave identically everywhere and word spacing matches the lyrics layout.
 
 ### 3.12 Fourth pass
 
