@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +52,7 @@ import com.tx24.spicyplayer.wear.settings.Alignment as LyricAlignment
 import com.tx24.spicyplayer.wear.settings.BackgroundDim
 import com.tx24.spicyplayer.wear.settings.BackgroundStyle
 import com.tx24.spicyplayer.wear.settings.EffectLevel
+import com.tx24.spicyplayer.wear.settings.FontChoice
 import com.tx24.spicyplayer.wear.settings.LineSpacing
 import com.tx24.spicyplayer.wear.settings.LineWidth
 import com.tx24.spicyplayer.wear.settings.LinesShown
@@ -163,6 +165,11 @@ internal fun SettingsScreen(
                 item {
                     Picker("Alignment", settings.alignment.label, LyricAlignment.entries.map { it.label to it }) {
                         settings.alignment = it
+                    }
+                }
+                item {
+                    Picker("Font", settings.font.label, FontChoice.entries.map { it.label to it }) {
+                        settings.font = it
                     }
                 }
 
@@ -365,6 +372,10 @@ private fun Preview(settings: WearSettings, lyrics: WearLyrics?) {
     val active = lines.getOrNull(middle) ?: "Midnight city, don't you let me go"
     val before = lines.getOrNull(middle - 1) ?: "Waiting in a car"
     val after = lines.getOrNull(middle + 1) ?: "Every light a promise"
+    val font = when (settings.font) {
+        FontChoice.Bundled -> LyricsFont
+        FontChoice.System -> FontFamily.Default
+    }
     Box(
         Modifier
             .fillMaxWidth(0.92f)
@@ -391,7 +402,7 @@ private fun Preview(settings: WearSettings, lyrics: WearLyrics?) {
                 Text(
                     text = before,
                     color = Color.White.copy(alpha = 0.42f),
-                    fontFamily = LyricsFont,
+                    fontFamily = font,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = base * 0.78f,
                     maxLines = 1,
@@ -402,7 +413,7 @@ private fun Preview(settings: WearSettings, lyrics: WearLyrics?) {
             Text(
                 text = active,
                 color = Color.White,
-                fontFamily = LyricsFont,
+                fontFamily = font,
                 fontWeight = FontWeight.Bold,
                 fontSize = base,
                 maxLines = 2,
@@ -414,7 +425,7 @@ private fun Preview(settings: WearSettings, lyrics: WearLyrics?) {
                 Text(
                     text = after,
                     color = Color.White.copy(alpha = 0.34f),
-                    fontFamily = LyricsFont,
+                    fontFamily = font,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = base * 0.78f,
                     maxLines = 1,

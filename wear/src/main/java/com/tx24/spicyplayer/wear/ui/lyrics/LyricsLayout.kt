@@ -7,6 +7,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -22,7 +23,6 @@ import com.tx24.spicyplayer.wear.settings.Alignment
 import com.tx24.spicyplayer.wear.settings.LineSpacing
 import com.tx24.spicyplayer.wear.settings.RomanizationMode
 import com.tx24.spicyplayer.wear.settings.TranslationMode
-import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
 
 /**
  * The lyrics as the watch draws them: every line measured once for the size and width it's drawn
@@ -46,6 +46,8 @@ internal class LyricsLayout(
     lineSpacing: LineSpacing,
     /** The room under a line, in em of the text size: Bloom's gap, or Spring's tighter one. */
     private val gapEm: Float,
+    /** The typeface the lyrics are drawn in. */
+    private val fontFamily: FontFamily,
     private val interludeDots: Boolean,
 ) {
     sealed interface Row {
@@ -131,7 +133,7 @@ internal class LyricsLayout(
         }
         val lead = TextStyle(
             fontSize = fontSize,
-            fontFamily = LyricsFont,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.Bold,
             textAlign = textAlign,
             lineHeight = fontSize * LINE_HEIGHT,
@@ -140,7 +142,7 @@ internal class LyricsLayout(
         val backing = lead.copy(fontSize = fontSize * BACKGROUND_SCALE, fontWeight = FontWeight.SemiBold)
         val under = TextStyle(
             fontSize = fontSize * UNDER_SCALE,
-            fontFamily = LyricsFont,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.Medium,
             textAlign = textAlign,
             lineHeight = fontSize * UNDER_SCALE * LINE_HEIGHT,

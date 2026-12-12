@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -98,6 +99,7 @@ import com.tx24.spicyplayer.wear.proto.WearStatus
 import com.tx24.spicyplayer.wear.proto.WearSyncType
 import com.tx24.spicyplayer.wear.proto.WearTimeline
 import com.tx24.spicyplayer.wear.settings.EffectLevel
+import com.tx24.spicyplayer.wear.settings.FontChoice
 import com.tx24.spicyplayer.wear.settings.LinesShown
 import com.tx24.spicyplayer.wear.settings.MotionStyle
 import com.tx24.spicyplayer.wear.settings.WearSettings
@@ -211,7 +213,7 @@ private fun LyricsScreen(
     val measurer = rememberTextMeasurer(cacheSize = 256)
     // Measured off the main thread: every line and word at once used to freeze a song change.
     var layout by remember { mutableStateOf<LyricsLayout?>(null) }
-    LaunchedEffect(timeline, state.lyrics?.key, fontSize, settings.alignment, settings.lineSpacing, settings.interludeDots, settings.romanizationMode, settings.translationMode, settings.backgroundVocals, widthPx, animStyle) {
+    LaunchedEffect(timeline, state.lyrics?.key, fontSize, settings.alignment, settings.lineSpacing, settings.interludeDots, settings.romanizationMode, settings.translationMode, settings.backgroundVocals, widthPx, animStyle, settings.font) {
         // No lyrics yet (no phone, demo not started): nothing to measure, and no layout to draw.
         // The static page reads the timeline's own text, so its words are never measured either.
         val tl = timeline
@@ -233,6 +235,10 @@ private fun LyricsScreen(
                 lineSpacing = settings.lineSpacing,
                 // Spring packs its lines a quarter tighter than Bloom, as the phone's layout does.
                 gapEm = if (animStyle == AnimStyle.Spring) BloomMotion.SPRING_GAP_EM else BloomMotion.GAP_EM,
+                fontFamily = when (settings.font) {
+                    FontChoice.Bundled -> LyricsFont
+                    FontChoice.System -> FontFamily.Default
+                },
                 interludeDots = settings.interludeDots,
             )
         }
@@ -471,6 +477,10 @@ private fun LyricsPage(
                 backgroundVocals = settings.backgroundVocals,
                 accent = LocalAccent.current,
                 diameterDp = metrics.diameterDp,
+                fontFamily = when (settings.font) {
+                    FontChoice.Bundled -> LyricsFont
+                    FontChoice.System -> FontFamily.Default
+                },
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = lyricAlpha },
             )
             else -> Notice(

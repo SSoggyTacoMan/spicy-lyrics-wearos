@@ -81,6 +81,12 @@ internal enum class LineWidth(val label: String, val scale: Float) {
     Wide("Wide", 1.1f),
 }
 
+/** Which typeface the lyrics are drawn in: the bundled one, or the watch's own. */
+internal enum class FontChoice(val label: String) {
+    Bundled("Spicy"),
+    System("System"),
+}
+
 /** How far the background steps back from the words. */
 internal enum class BackgroundDim(val label: String, val alpha: Float) {
     Subtle("Subtle", 0.30f),
@@ -108,6 +114,7 @@ internal class WearSettings private constructor(context: Context) {
     var lineSpacing by enumPref("line_spacing", LineSpacing.Normal)
     var linesShown by enumPref("lines_shown", LinesShown.Three)
     var lineWidth by enumPref("line_width", LineWidth.Normal)
+    var font by enumPref("font", FontChoice.Bundled)
     var backgroundDim by enumPref("background_dim", BackgroundDim.Normal)
     var romanizationMode by enumPref("romanization_mode", RomanizationMode.Under)
     var translationMode by enumPref("translation_mode", TranslationMode.Under)
@@ -146,6 +153,7 @@ internal class WearSettings private constructor(context: Context) {
         lineSpacing = LineSpacing.Normal
         linesShown = LinesShown.Three
         lineWidth = LineWidth.Normal
+        font = FontChoice.Bundled
         backgroundDim = BackgroundDim.Normal
         romanizationMode = RomanizationMode.Under
         translationMode = TranslationMode.Under

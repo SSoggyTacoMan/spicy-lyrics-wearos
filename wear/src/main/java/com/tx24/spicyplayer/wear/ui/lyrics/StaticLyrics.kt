@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
@@ -29,7 +30,6 @@ import com.tx24.spicyplayer.wear.settings.LineSpacing
 import com.tx24.spicyplayer.wear.settings.RomanizationMode
 import com.tx24.spicyplayer.wear.settings.TranslationMode
 import com.tx24.spicyplayer.wear.settings.Alignment as LyricAlignment
-import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
 
 /**
  * Lyrics with no timing, as a plain page of text the crown or a finger scrolls through — the song
@@ -48,6 +48,7 @@ internal fun StaticLyrics(
     backgroundVocals: Boolean,
     accent: Color,
     diameterDp: Int,
+    fontFamily: FontFamily,
     modifier: Modifier = Modifier,
 ) {
     val scroll = rememberScrollState()
@@ -87,10 +88,10 @@ internal fun StaticLyrics(
         Spacer(Modifier.height(cap))
         for (row in timeline.rows) {
             val vocal = row as? WearTimeline.Vocal ?: continue
-            StaticLine(vocal.lead, fontSize, gap, romanization, translation, tint, textAlign, lean, background = false)
+            StaticLine(vocal.lead, fontSize, gap, romanization, translation, tint, textAlign, lean, fontFamily, background = false)
             if (backgroundVocals) {
                 for (background in vocal.background) {
-                    StaticLine(background, fontSize * BACKGROUND_SCALE, gap, romanization, translation, tint, textAlign, lean, background = true)
+                    StaticLine(background, fontSize * BACKGROUND_SCALE, gap, romanization, translation, tint, textAlign, lean, fontFamily, background = true)
                 }
             }
         }
@@ -108,6 +109,7 @@ private fun StaticLine(
     tint: Color,
     textAlign: TextAlign,
     lean: androidx.compose.ui.unit.Dp,
+    fontFamily: FontFamily,
     background: Boolean,
 ) {
     val colour = if (line.opposite) tint else Color.White
@@ -116,7 +118,7 @@ private fun StaticLine(
         text = lineText(line, romanization),
         color = colour.copy(alpha = if (background) 0.55f else 0.92f),
         fontSize = fontSize,
-        fontFamily = LyricsFont,
+        fontFamily = fontFamily,
         fontWeight = if (background) FontWeight.SemiBold else FontWeight.Bold,
         textAlign = textAlign,
         lineHeight = fontSize * LINE_HEIGHT,
@@ -133,7 +135,7 @@ private fun StaticLine(
             text = text,
             color = colour.copy(alpha = 0.45f),
             fontSize = fontSize * UNDER_SCALE,
-            fontFamily = LyricsFont,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.Medium,
             textAlign = textAlign,
             lineHeight = fontSize * UNDER_SCALE * LINE_HEIGHT,
