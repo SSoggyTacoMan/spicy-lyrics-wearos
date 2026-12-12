@@ -441,6 +441,7 @@ private fun LyricsPage(
                 Player(
                     state = state,
                     repository = repository,
+                    settings = settings,
                     metrics = metrics,
                     frame = frame,
                     overlay = true,
@@ -536,6 +537,7 @@ private fun SongPage(
         Player(
             state = state,
             repository = repository,
+            settings = settings,
             metrics = metrics,
             frame = frame,
             overlay = false,
@@ -561,6 +563,7 @@ private fun SongPage(
 private fun Player(
     state: WatchRepository.State,
     repository: WatchRepository,
+    settings: WearSettings,
     metrics: com.tx24.spicyplayer.wear.ui.theme.WatchMetrics,
     frame: LyricsFrame,
     overlay: Boolean,
@@ -802,6 +805,42 @@ private fun Player(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // The sync nudge where the lyrics are: the delay setting without opening the
+            // settings, in 50 ms taps, shown only when the lyrics are word- or line-synced.
+            val synced = state.lyricsMatch && state.lyrics?.status == WearStatus.READY &&
+                state.lyrics?.type != WearSyncType.STATIC
+            if (synced) {
+                Spacer(Modifier.height(3.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(0.66f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text("lyrics", color = WearColors.TextFaint, style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(
+                        onClick = {
+                            tap()
+                            settings.delayMs = (settings.delayMs - 50).coerceAtLeast(-1_000)
+                        },
+                        modifier = Modifier.size(30.dp),
+                    ) { Text("−", color = accent, style = MaterialTheme.typography.labelLarge) }
+                    Text(
+                        if (settings.delayMs == 0) "in sync" else "${if (settings.delayMs > 0) "+" else "−"}${kotlin.math.abs(settings.delayMs)}",
+                        color = accent,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.width(52.dp),
+                        textAlign = TextAlign.Center,
+                    )
+                    IconButton(
+                        onClick = {
+                            tap()
+                            settings.delayMs = (settings.delayMs + 50).coerceAtMost(1_000)
+                        },
+                        modifier = Modifier.size(30.dp),
+                    ) { Text("+", color = accent, style = MaterialTheme.typography.labelLarge) }
+                }
+            }
             Spacer(Modifier.height(if (overlay) 4.dp else 6.dp))
             // Equal shoulders either side, so the play button sits on the screen's centre
             // whatever the icons do.
