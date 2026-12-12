@@ -235,7 +235,6 @@ class WearAnimator {
             }
             val state = stateAt(positionMs, line.startMs, line.endMs)
             val active = state == ElementState.Active
-            val near = true
             val rest = if (line.background) REST_BACKGROUND else REST_OPACITY
             val opacity = when {
                 line.dots.isNotEmpty() -> if (active) 1f else 0f
@@ -277,7 +276,6 @@ class WearAnimator {
             var words: List<WordPose> = NO_WORDS
             var dots: List<DotPose> = NO_DOTS
             when {
-                !near -> fill = if (state == ElementState.Sung) 100f else -50f
                 line.dots.isNotEmpty() -> dots = bloomDots(line, positionMs)
                 line.lineTimed -> {
                     // Bloom lights a line-synced line whole while it's sung — there are no words
