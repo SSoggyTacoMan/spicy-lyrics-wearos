@@ -1001,8 +1001,8 @@ private fun Notice(
         state.lyrics == null || state.lyrics?.status == WearStatus.LOOKING -> "Looking for lyrics" to track.title
         state.lyrics?.status == WearStatus.NO_LYRICS -> "No lyrics for this song" to "${track.title} · ${track.artist}"
         state.lyrics?.status == WearStatus.FAILED -> "Couldn't load the lyrics" to "Open Spicy Lyrics on your phone to try again."
-        state.lyrics?.type == WearSyncType.STATIC -> "These lyrics have no timing" to track.title
         !state.lyricsMatch -> "Getting the lyrics" to track.title
+        state.lyrics?.type == WearSyncType.STATIC -> "These lyrics have no timing" to track.title
         else -> "Play something" to ""
     }
     // Scrollable with a centring weight on each side: on a 192dp screen the buttons are reachable
