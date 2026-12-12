@@ -77,7 +77,9 @@ The watch app is not standalone: it needs the phone app with notification access
   shown), at the watch's own text size; the lines around it keep their own wrapping, a size down
   and dimmer, fading into the screen's rim rather than being cut off under the clock. A line
   coming up from below grows and brightens over a moment instead of changing shape in a frame,
-  which is what makes the change of line read as the song moving. `Settings → Lines on
+  which is what makes the change of line read as the song moving. The duet partner's line takes
+  the song's colour, softened, and leans to its side of the column, as the phone's duet columns
+  do. `Settings → Lines on
   screen` chooses the line alone, three lines or five; `Text size`, `Line width`, `Line spacing`
   and `Alignment` shape it further.
 - Bloom, the default, uses the phone's `BloomMotion`: the lyrics run 33.5 ms behind the song's

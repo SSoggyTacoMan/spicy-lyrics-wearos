@@ -190,7 +190,8 @@ a minute after the last heartbeat.
   the words read over the shader. Ring with a thumb, drag to seek, tap anywhere to close.
 - Empty state: note glyph, tighter copy, one accent button.
 - Settings: the *Now* status pills, a live preview, section headers.
-- Duet lines take the song's colour, softened; background vocals sit smaller under their line.
+- Duet lines take the song's colour, softened, and lean to their side of the column as the
+  phone's duet columns do; background vocals sit smaller under their line.
 
 ### 3.8 Publishing
 
