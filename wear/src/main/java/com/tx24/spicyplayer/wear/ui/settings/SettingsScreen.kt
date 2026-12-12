@@ -100,6 +100,15 @@ internal fun SettingsScreen(
                         )
                         StatusRow("Player", state.track?.playerName.orEmpty().ifEmpty { "—" })
                         StatusRow("Lyrics", state.lyrics?.credit?.provider ?: "—")
+                        // How the watch knows the song's position: measured by ping, or wall clocks.
+                        StatusRow(
+                            "Clock",
+                            when {
+                                repository.demo -> "Demo"
+                                repository.sync.measured -> "Measured · RTT ${repository.sync.bestRttMs} ms"
+                                else -> "Wall clock"
+                            },
+                        )
                     }
                 }
                 item {
