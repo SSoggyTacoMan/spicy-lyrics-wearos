@@ -312,10 +312,18 @@ private fun LyricsScreen(
             }
         }
     }
+    // The transport closes itself after nine seconds idle; a touch on it restarts the clock.
+    var lastInteractMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(controls) {
         if (!controls) return@LaunchedEffect
-        delay(9_000)
-        controls = false
+        lastInteractMs = SystemClock.elapsedRealtime()
+        while (true) {
+            delay(1_000)
+            if (SystemClock.elapsedRealtime() - lastInteractMs > 9_000) {
+                controls = false
+                break
+            }
+        }
     }
     // The transport melts in over the lyrics rather than appearing in a frame.
     val open by animateFloatAsState(
@@ -358,6 +366,7 @@ private fun LyricsScreen(
                         controls, open, lyricAlpha,
                         rotaryActive = { pager.currentPage == 0 },
                         onControls = { controls = it },
+                        onInteract = { lastInteractMs = SystemClock.elapsedRealtime() },
                         onOpenSettings = onOpenSettings,
                     )
                     else -> SongPage(
@@ -393,6 +402,8 @@ private fun LyricsPage(
     lyricAlpha: Float,
     rotaryActive: () -> Boolean,
     onControls: (Boolean) -> Unit,
+    /** A touch on the transport restarts its nine-second auto-close. */
+    onInteract: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val metrics = LocalWatchMetrics.current
@@ -484,6 +495,7 @@ private fun LyricsPage(
                     haptics = settings.haptics,
                     secVersion = secVersion,
                     onDone = { onControls(false) },
+                    onInteract = onInteract,
                     onSettings = onOpenSettings,
                 )
             } else {
@@ -611,6 +623,7 @@ private fun Player(
     haptics: Boolean,
     secVersion: Long,
     onDone: () -> Unit,
+    onInteract: () -> Unit = {},
     onSettings: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -693,6 +706,7 @@ private fun Player(
                             moved += (change.position - change.previousPosition).getDistance()
                             // A finger that has travelled is scrubbing; one that hasn't is a tap.
                             if (moved < SCRUB_SLOP.toPx()) continue
+                            onInteract()
                             scrubbing = at
                             val raw = angleAt(change.position)
                             // Crossing the top: follow the short way round.
@@ -861,6 +875,7 @@ private fun Player(
                     IconButton(
                         onClick = {
                             tap()
+                            onInteract()
                             settings.delayMs = (settings.delayMs - 50).coerceAtLeast(-1_000)
                         },
                         modifier = Modifier.size(30.dp),
@@ -875,6 +890,7 @@ private fun Player(
                     IconButton(
                         onClick = {
                             tap()
+                            onInteract()
                             settings.delayMs = (settings.delayMs + 50).coerceAtMost(1_000)
                         },
                         modifier = Modifier.size(30.dp),
@@ -893,6 +909,7 @@ private fun Player(
                     IconButton(
                         onClick = {
                             tap()
+                            onInteract()
                             repository.command(WearCommandType.PREVIOUS)
                         },
                         modifier = Modifier.size(metrics.touchDp.dp),
@@ -918,6 +935,7 @@ private fun Player(
                             .background(accent, CircleShape)
                             .clickable(interactionSource = press, indication = null) {
                                 tap()
+                                onInteract()
                                 repository.command(WearCommandType.PLAY_PAUSE)
                             },
                         contentAlignment = Alignment.Center,
@@ -934,6 +952,7 @@ private fun Player(
                     IconButton(
                         onClick = {
                             tap()
+                            onInteract()
                             repository.command(WearCommandType.NEXT)
                         },
                         modifier = Modifier.size(metrics.touchDp.dp),
