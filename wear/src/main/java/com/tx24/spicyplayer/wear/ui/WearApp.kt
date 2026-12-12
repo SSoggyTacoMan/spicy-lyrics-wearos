@@ -536,9 +536,9 @@ private fun LyricsPage(
                     onLongPress = { onOpenSettings() },
                 )
             }
-            // A sideways swipe on the first page goes nowhere in the pager, so it can leave the
-            // app instead. Vertical drags stay with the lyrics (browsing) and the static page
-            // (scrolling), and an open transport owns its own swipes.
+            // A rightward swipe on the first page goes nowhere in the pager (leftward is the
+            // song page), so it can leave the app instead. Vertical drags stay with the lyrics
+            // (browsing) and the static page (scrolling), and an open transport owns its swipes.
             .pointerInput(showsLyrics, staticPage, controls, ambient, onDismiss, dismissPx) {
                 if (showsLyrics && !staticPage && !controls && !ambient) {
                     var dragX = 0f
@@ -548,7 +548,7 @@ private fun LyricsPage(
                             change.consume()
                         },
                         onDragEnd = {
-                            if (kotlin.math.abs(dragX) > dismissPx) onDismiss()
+                            if (dragX > dismissPx) onDismiss()
                         },
                         onDragCancel = { dragX = 0f },
                     )
@@ -1258,5 +1258,5 @@ private const val BACKGROUND_FRAME_NS = 1_000_000_000L / 24
 private const val BACKGROUND_FRAME_MS = 1_000L / 24
 /** Dimmed on the wrist the screen shows one line, so it only has to be read a few times a second. */
 private const val AMBIENT_STEP_MS = 250L
-/** A sideways swipe this far on the lyrics page dismisses the app. */
+/** A rightward swipe this far on the lyrics page dismisses the app. */
 private const val DISMISS_SWIPE_DP = 56f

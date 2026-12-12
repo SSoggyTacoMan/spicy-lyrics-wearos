@@ -101,7 +101,7 @@ The watch app is not standalone: it needs the phone app with notification access
   it crosses them; the scroll is bounded by the first and last lines, so it can't leave the song,
   and after four seconds the lyrics return to the line being sung. A tap on a line seeks there —
   any line while browsing, or straight onto a line that isn't the one being sung; a tap on the song's
-  own line, or anywhere else, opens the transport. A sideways swipe on the first page (where the
+  own line, or anywhere else, opens the transport. A rightward swipe on the first page (where the
   pager has no page before it) leaves the app.
 - Lyrics with no timing open as a plain scrolling text page instead: the crown or a finger scrolls
   it, and since no word is ever sung the page steps no poses — the frame loop only moves the
