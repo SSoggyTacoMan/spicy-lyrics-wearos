@@ -153,8 +153,6 @@ internal class LyricsFrame(val style: AnimStyle) {
     }
 
     companion object {
-        /** How long the lyrics stay where a finger or the crown left them. */
-        const val RESUME_AFTER_MS = 4_000L
         const val FRAME_MS = 16L
         const val MAX_FRAME_MS = 100L
         /** Beyond this much screen the scroll jumps rather than gliding. */
