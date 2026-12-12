@@ -35,4 +35,26 @@ class WearTimelineTest {
         assertEquals(2, timeline.rows.size)
         assertEquals(-1, timeline.activeIndex(1_000))
     }
+
+    @Test fun `background before the first line joins it, an unmatched group joins the last`() {
+        val timeline = WearTimeline(
+            WearLyrics(
+                "k", WearStatus.READY, WearSyncType.SYLLABLE,
+                listOf(
+                    line(0, 1_000, background = true),
+                    line(2_000, 3_000),
+                    line(6_000, 7_000),
+                    line(6_500, 7_500, background = true, group = 99),
+                ),
+            ),
+        )
+        val rows = timeline.rows
+        assertEquals(3, rows.size)
+        val first = rows[0] as WearTimeline.Vocal
+        assertEquals(1, first.background.size)
+        assertTrue(rows[1] is WearTimeline.Break)
+        val second = rows[2] as WearTimeline.Vocal
+        assertEquals(1, second.background.size)
+        assertEquals(7_500L, second.endMs)
+    }
 }
