@@ -114,8 +114,10 @@ private fun StaticLine(
 ) {
     val colour = if (line.opposite) tint else Color.White
     val leanModifier = Modifier.offset(x = if (line.opposite) lean else 0.dp)
+    // Replace mode reads the translation instead of the words.
+    val replaceWithTranslation = translation == TranslationMode.Replace && !line.translation.isNullOrBlank()
     Text(
-        text = lineText(line, romanization),
+        text = if (replaceWithTranslation) line.translation!! else lineText(line, romanization),
         color = colour.copy(alpha = if (background) 0.55f else 0.92f),
         fontSize = fontSize,
         fontFamily = fontFamily,
@@ -126,10 +128,11 @@ private fun StaticLine(
     )
     // What hangs under the line: its romanization, then a translation, quiet under the words.
     val under = when {
+        replaceWithTranslation -> null
         romanization == RomanizationMode.Under -> romanizedLine(line)
         else -> null
     }
-    val translated = if (translation == TranslationMode.Under) line.translation?.takeIf { it.isNotBlank() } else null
+    val translated = if (!replaceWithTranslation && translation == TranslationMode.Under) line.translation?.takeIf { it.isNotBlank() } else null
     for (text in listOfNotNull(under, translated)) {
         Text(
             text = text,

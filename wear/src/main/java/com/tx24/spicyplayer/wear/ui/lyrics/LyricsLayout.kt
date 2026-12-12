@@ -218,7 +218,8 @@ internal class LyricsLayout(
         endMs = endMs,
         words = line.words.map { AnimSpan(it.startMs, it.endMs) },
         letters = line.words.map { word -> word.letters.map { AnimSpan(it.startMs, it.endMs) } },
-        lineTimed = line.lineTimed,
+        // A line drawn as its translation is timed as a whole, whatever the wire said.
+        lineTimed = painted.lineTimed,
         background = line.background,
         geometry = painted.words.mapIndexed { index, word ->
             val wordRow = painted.lit.getLineForOffset(word.startOffset)
@@ -285,18 +286,25 @@ internal class LyricsLayout(
         val spans = ArrayList<Pair<Int, Pair<Int, Int>>>()
         var last: Char? = null
         val replaceWithRomanized = romanization == RomanizationMode.Replace
+        // Replace mode draws the translation instead of the words: it has no word timing of its
+        // own, so the line is timed as a whole, like the phone's Replace.
+        val replaceWithTranslation = translation == TranslationMode.Replace && !line.translation.isNullOrBlank()
         val text = buildAnnotatedString {
-            line.words.forEachIndexed { index, word ->
-                val part = when {
-                    replaceWithRomanized -> word.romanized?.takeIf { it.isNotBlank() } ?: word.text
-                    else -> word.text.ifEmpty { word.romanized.orEmpty() }
+            if (replaceWithTranslation) {
+                append(line.translation)
+            } else {
+                line.words.forEachIndexed { index, word ->
+                    val part = when {
+                        replaceWithRomanized -> word.romanized?.takeIf { it.isNotBlank() } ?: word.text
+                        else -> word.text.ifEmpty { word.romanized.orEmpty() }
+                    }
+                    if (part.isEmpty()) return@forEachIndexed
+                    if (length > 0 && !word.attached && last?.isWhitespace() != true && !part.first().isWhitespace()) append(' ')
+                    val first = length
+                    append(part)
+                    last = part.last()
+                    spans += index to (first to length)
                 }
-                if (part.isEmpty()) return@forEachIndexed
-                if (length > 0 && !word.attached && last?.isWhitespace() != true && !part.first().isWhitespace()) append(' ')
-                val first = length
-                append(part)
-                last = part.last()
-                spans += index to (first to length)
             }
         }
         if (text.isEmpty()) return null
@@ -329,7 +337,7 @@ internal class LyricsLayout(
             )
         }
         val below = ArrayList<TextLayoutResult>()
-        if (romanization == RomanizationMode.Under && line.words.any { !it.romanized.isNullOrBlank() }) {
+        if (!replaceWithTranslation && romanization == RomanizationMode.Under && line.words.any { !it.romanized.isNullOrBlank() }) {
             below += measurer.measure(
                 AnnotatedString(romanized(line.words)),
                 shrunk.copy(color = Color.White.copy(alpha = UNDER_ROMANIZATION_ALPHA)),
@@ -351,7 +359,7 @@ internal class LyricsLayout(
             startMs = line.startMs,
             endMs = line.endMs,
             opposite = line.opposite,
-            lineTimed = line.lineTimed,
+            lineTimed = line.lineTimed || replaceWithTranslation,
             background = line.background,
             under = below,
             fontSizePx = with(density) { style.fontSize.toPx() },
