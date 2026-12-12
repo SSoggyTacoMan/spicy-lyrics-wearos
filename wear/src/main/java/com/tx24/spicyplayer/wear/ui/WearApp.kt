@@ -101,6 +101,7 @@ import com.tx24.spicyplayer.wear.settings.MotionStyle
 import com.tx24.spicyplayer.wear.settings.WearSettings
 import com.tx24.spicyplayer.wear.ui.background.SongBackdrop
 import com.tx24.spicyplayer.wear.ui.lyrics.LyricsCanvas
+import com.tx24.spicyplayer.wear.ui.lyrics.StaticLyrics
 import com.tx24.spicyplayer.wear.ui.lyrics.LyricsFrame
 import com.tx24.spicyplayer.wear.ui.lyrics.LyricsLayout
 import com.tx24.spicyplayer.wear.ui.lyrics.focusFor
@@ -175,6 +176,8 @@ private fun LyricsScreen(
         state.lyrics?.let { WearTimeline(it) }
     }
     val showsLyrics = timeline != null && state.lyricsMatch && timeline.rows.isNotEmpty() && timeline.synced
+    // Lyrics with no timing get a plain scrolling page instead of the synced screen.
+    val staticPage = timeline != null && state.lyricsMatch && timeline.rows.isNotEmpty() && !timeline.synced
     val fontSize = remember(settings.textSize, metrics.diameterDp, settings.linesShown) {
         // One line on its own can take the screen; three lines share it. The size comes from the
         // screen's dp, converted with the font scale left out so a large system font can't blow
@@ -206,8 +209,9 @@ private fun LyricsScreen(
     var layout by remember { mutableStateOf<LyricsLayout?>(null) }
     LaunchedEffect(timeline, state.lyrics?.key, fontSize, settings.alignment, settings.lineSpacing, settings.interludeDots, settings.romanizationMode, settings.translationMode, settings.backgroundVocals, widthPx, animStyle) {
         // No lyrics yet (no phone, demo not started): nothing to measure, and no layout to draw.
+        // The static page reads the timeline's own text, so its words are never measured either.
         val tl = timeline
-        if (tl == null) {
+        if (tl == null || !tl.synced) {
             layout = null
             return@LaunchedEffect
         }
@@ -247,6 +251,16 @@ private fun LyricsScreen(
             val l = layout
             if (ambient) {
                 delay(AMBIENT_STEP_MS)
+            } else if (staticPage) {
+                // No words to step on the static page: the backdrop alone moves, at its own rate,
+                // and the clock's seconds still tick over.
+                delay(BACKGROUND_FRAME_MS)
+                backdropNs = System.nanoTime()
+                val sec = currentPosition(repository, settings) / 1_000L
+                if (sec != lastSec) {
+                    lastSec = sec
+                    secVersion = sec
+                }
             } else if (l == null) {
                 delay(100)
             } else if (frame.quiet && !controls) {
@@ -311,7 +325,7 @@ private fun LyricsScreen(
             ) { page ->
                 when (page) {
                     0 -> LyricsPage(
-                        state, repository, settings, ambient, frame, layout, timeline, showsLyrics,
+                        state, repository, settings, ambient, frame, layout, timeline, showsLyrics, staticPage,
                         fontSize, positionProvider, { backdropNs }, secVersion,
                         controls, open, lyricAlpha,
                         rotaryActive = { pager.currentPage == 0 },
@@ -339,6 +353,7 @@ private fun LyricsPage(
     layout: LyricsLayout?,
     timeline: WearTimeline?,
     showsLyrics: Boolean,
+    staticPage: Boolean,
     fontSize: TextUnit,
     positionProvider: () -> Long,
     backdropNs: () -> Long,
@@ -363,9 +378,9 @@ private fun LyricsPage(
         Modifier
             .fillMaxSize()
             .background(WearColors.Background)
-            .pointerInput(showsLyrics, onOpenSettings) {
+            .pointerInput(showsLyrics, staticPage, onOpenSettings) {
                 detectTapGestures(
-                    onTap = { if (showsLyrics) onControls(!controls) },
+                    onTap = { if (showsLyrics || staticPage) onControls(!controls) },
                     onLongPress = { onOpenSettings() },
                 )
             },
@@ -398,6 +413,18 @@ private fun LyricsPage(
                 onTap = { onControls(true) },
                 onLongPress = onOpenSettings,
                 rotaryActive = rotaryActive,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = lyricAlpha },
+            )
+            !ambient && staticPage && timeline != null -> StaticLyrics(
+                timeline = timeline,
+                fontSize = fontSize,
+                alignment = settings.alignment,
+                lineSpacing = settings.lineSpacing,
+                romanization = settings.romanizationMode,
+                translation = settings.translationMode,
+                backgroundVocals = settings.backgroundVocals,
+                accent = LocalAccent.current,
+                diameterDp = metrics.diameterDp,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = lyricAlpha },
             )
             else -> Notice(
@@ -984,5 +1011,6 @@ private val SCRUB_SLOP = 8.dp
 private const val BOTTOM_BUTTONS = 0.80f
 /** The background's own frame rate: a shader at sixty is most of a watch's GPU budget. */
 private const val BACKGROUND_FRAME_NS = 1_000_000_000L / 24
+private const val BACKGROUND_FRAME_MS = 1_000L / 24
 /** Dimmed on the wrist the screen shows one line, so it only has to be read a few times a second. */
 private const val AMBIENT_STEP_MS = 250L
