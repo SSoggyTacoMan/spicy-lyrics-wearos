@@ -18,6 +18,8 @@ import com.tx24.spicyplayer.wear.R
 import com.tx24.spicyplayer.wear.WearActivity
 import com.tx24.spicyplayer.wear.data.WatchRepository
 import com.tx24.spicyplayer.wear.proto.WearTimeline
+import com.tx24.spicyplayer.wear.settings.TranslationMode
+import com.tx24.spicyplayer.wear.settings.WearSettings
 
 /**
  * A tile with the line being sung: the one thing worth a glance from the watch face.
@@ -197,7 +199,13 @@ class LyricsTileService : TileService() {
         } else {
             timeline.rows.filterIsInstance<WearTimeline.Vocal>().firstOrNull()
         } ?: return null
-        return row.lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim().ifEmpty { null }
+        // The same text the lyrics screen draws, translation included when it replaces the words.
+        val lead = row.lead
+        return if (WearSettings.of(this).translationMode == TranslationMode.Replace && !lead.translation.isNullOrBlank()) {
+            lead.translation!!.trim().ifEmpty { null }
+        } else {
+            lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim().ifEmpty { null }
+        }
     }
 
     companion object {
