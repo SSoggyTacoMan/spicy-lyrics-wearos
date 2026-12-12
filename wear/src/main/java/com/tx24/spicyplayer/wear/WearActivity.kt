@@ -116,6 +116,7 @@ class WearActivity : ComponentActivity() {
                     repository = repo,
                     settings = settings,
                     ambient = isAmbient,
+                    onDismiss = { finish() },
                 )
             }
             // The screen stays up while the lyrics are read, unless the watch is told otherwise.

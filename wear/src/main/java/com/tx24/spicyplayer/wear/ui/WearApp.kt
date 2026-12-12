@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -139,6 +140,7 @@ internal fun WearApp(
     repository: WatchRepository,
     settings: WearSettings,
     ambient: Boolean,
+    onDismiss: () -> Unit = {},
 ) {
     val metrics = watchMetrics()
     // The song's colour melts into the next song's rather than switching in a frame.
@@ -153,9 +155,9 @@ internal fun WearApp(
         val nav = rememberSwipeDismissableNavController()
         SwipeDismissableNavHost(navController = nav, startDestination = "lyrics") {
             composable("lyrics") {
-                LyricsScreen(state, repository, settings, ambient) {
+                LyricsScreen(state, repository, settings, ambient, onOpenSettings = {
                     nav.navigate("settings")
-                }
+                }, onDismiss = onDismiss)
             }
             composable("settings") {
                 SettingsScreen(settings, state, repository) {
@@ -174,6 +176,7 @@ private fun LyricsScreen(
     settings: WearSettings,
     ambient: Boolean,
     onOpenSettings: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val metrics = LocalWatchMetrics.current
     val density = LocalDensity.current
@@ -386,6 +389,7 @@ private fun LyricsScreen(
                         onControls = { controls = it },
                         onInteract = { lastInteractMs = SystemClock.elapsedRealtime() },
                         onOpenSettings = onOpenSettings,
+                        onDismiss = onDismiss,
                     )
                     else -> SongPage(
                         state, repository, settings, ambient, frame, { backdropNs }, secVersion,
@@ -423,8 +427,11 @@ private fun LyricsPage(
     /** A touch on the transport restarts its nine-second auto-close. */
     onInteract: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** A sideways swipe on the first page leaves the app. */
+    onDismiss: () -> Unit,
 ) {
     val metrics = LocalWatchMetrics.current
+    val dismissPx = with(LocalDensity.current) { DISMISS_SWIPE_DP.dp.toPx() }
     // "Ask the phone again" says it's asking for a few seconds, instead of silence.
     var askNote by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(askNote) {
@@ -444,6 +451,24 @@ private fun LyricsPage(
                     onTap = { if (showsLyrics || staticPage) onControls(!controls) },
                     onLongPress = { onOpenSettings() },
                 )
+            }
+            // A sideways swipe on the first page goes nowhere in the pager, so it can leave the
+            // app instead. Vertical drags stay with the lyrics (browsing) and the static page
+            // (scrolling), and an open transport owns its own swipes.
+            .pointerInput(showsLyrics, staticPage, controls, ambient, onDismiss, dismissPx) {
+                if (showsLyrics && !staticPage && !controls && !ambient) {
+                    var dragX = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, drag ->
+                            dragX += drag
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (kotlin.math.abs(dragX) > dismissPx) onDismiss()
+                        },
+                        onDragCancel = { dragX = 0f },
+                    )
+                }
             },
     ) {
         if (!ambient) ScreenBackdrop(state, settings, backdropNs)
@@ -1146,3 +1171,5 @@ private const val BACKGROUND_FRAME_NS = 1_000_000_000L / 24
 private const val BACKGROUND_FRAME_MS = 1_000L / 24
 /** Dimmed on the wrist the screen shows one line, so it only has to be read a few times a second. */
 private const val AMBIENT_STEP_MS = 250L
+/** A sideways swipe this far on the lyrics page dismisses the app. */
+private const val DISMISS_SWIPE_DP = 56f
