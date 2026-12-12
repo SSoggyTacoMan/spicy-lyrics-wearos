@@ -72,6 +72,7 @@ internal enum class RomanizationMode(val label: String) {
 internal enum class TranslationMode(val label: String) {
     Off("Off"),
     Under("Under each line"),
+    Replace("Replace the line"),
 }
 
 /** How wide the lyric column is: a narrower column wraps sooner and reads larger. */
