@@ -117,12 +117,22 @@ internal fun SettingsScreen(
                 item {
                     val credit = state.lyrics?.credit
                     if (credit != null) {
-                        Text(
-                            text = credit.text(),
-                            color = WearColors.TextDim,
-                            style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = credit.text(),
+                                color = WearColors.TextDim,
+                                style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                            )
+                            if (credit.songwriters.isNotEmpty()) {
+                                Text(
+                                    text = "Written by: ${credit.songwriters.joinToString(", ")}",
+                                    color = WearColors.TextFaint,
+                                    style = MaterialTheme.typography.labelSmall.copy(textAlign = TextAlign.Center),
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                     }
                 }
                 item {
