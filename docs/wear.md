@@ -214,5 +214,6 @@ Debug builds send nothing to analytics, and the bridge logs under `SpicyWear`.
 - Standalone playback on the watch (Spotify offline, for example) has no phone media session to
   follow.
 - The Kawarp fallback on pre-Android-13 watches is a drifting still, not the warp.
-- Ongoing-activity integration, so the app returns with a tap on the watch face.
+- ~~Ongoing-activity integration, so the app returns with a tap on the watch face.~~ Done: while
+  the app is open and a song plays, the watch face lists the app as an ongoing activity.
 - Publishing to the Play Store needs the release keystore and a store listing.
