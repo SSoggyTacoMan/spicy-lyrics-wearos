@@ -57,6 +57,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -104,7 +106,9 @@ import com.tx24.spicyplayer.wear.ui.lyrics.LyricsCanvas
 import com.tx24.spicyplayer.wear.ui.lyrics.StaticLyrics
 import com.tx24.spicyplayer.wear.ui.lyrics.LyricsFrame
 import com.tx24.spicyplayer.wear.ui.lyrics.LyricsLayout
+import com.tx24.spicyplayer.wear.ui.lyrics.activeRow
 import com.tx24.spicyplayer.wear.ui.lyrics.focusFor
+import com.tx24.spicyplayer.wear.ui.lyrics.lineTextAt
 import com.tx24.spicyplayer.wear.ui.settings.SettingsScreen
 import com.tx24.spicyplayer.wear.ui.theme.Glyphs
 import com.tx24.spicyplayer.wear.ui.theme.LocalAccent
@@ -245,12 +249,33 @@ private fun LyricsScreen(
     var secVersion by remember { mutableLongStateOf(0L) }
     var lastSec = -1L
     var lastBackdropNs = 0L
+    // The line being sung, read out by TalkBack: updated only when the row changes, so the
+    // frame loop doesn't rebuild the text (or the semantics) every frame.
+    var sungLine by remember { mutableStateOf("") }
+    var sungRow = -2
+    // The static page has no sung line: announce the whole song as text instead.
+    LaunchedEffect(timeline) {
+        val tl = timeline
+        sungRow = -2
+        sungLine = if (tl != null && !tl.synced) {
+            tl.rows.filterIsInstance<WearTimeline.Vocal>().joinToString(separator = "\n") { v ->
+                v.lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim()
+            }
+        } else ""
+    }
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(repository, settings, ambient, frame, layout, controls) {
         while (true) {
             val l = layout
             if (ambient) {
                 delay(AMBIENT_STEP_MS)
+                if (l != null) {
+                    val row = activeRow(l, frame.poses, currentPosition(repository, settings))
+                    if (row != sungRow) {
+                        sungRow = row
+                        sungLine = lineTextAt(l, row)
+                    }
+                }
             } else if (staticPage || l == null) {
                 // No words to step (static lyrics, or no lyrics at all): the backdrop alone
                 // moves, at its own rate, and the clock's seconds still tick over.
@@ -268,6 +293,11 @@ private fun LyricsScreen(
                 withFrameNanos { nanos ->
                     val position = currentPosition(repository, settings)
                     val snapped = frame.tick(l, position, nanos / 1_000_000, motion, settings.fadePrevious)
+                    val row = activeRow(l, frame.poses, position)
+                    if (row != sungRow) {
+                        sungRow = row
+                        sungLine = lineTextAt(l, row)
+                    }
                     if (snapped >= 0 && settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (nanos - lastBackdropNs >= BACKGROUND_FRAME_NS) {
                         lastBackdropNs = nanos
@@ -324,7 +354,7 @@ private fun LyricsScreen(
                 when (page) {
                     0 -> LyricsPage(
                         state, repository, settings, ambient, frame, layout, timeline, showsLyrics, staticPage,
-                        fontSize, positionProvider, { backdropNs }, secVersion,
+                        fontSize, positionProvider, { backdropNs }, secVersion, sungLine,
                         controls, open, lyricAlpha,
                         rotaryActive = { pager.currentPage == 0 },
                         onControls = { controls = it },
@@ -356,6 +386,8 @@ private fun LyricsPage(
     positionProvider: () -> Long,
     backdropNs: () -> Long,
     secVersion: Long,
+    /** The line being sung, read out by TalkBack (the whole song for static lyrics). */
+    description: String,
     controls: Boolean,
     open: Float,
     lyricAlpha: Float,
@@ -376,6 +408,8 @@ private fun LyricsPage(
         Modifier
             .fillMaxSize()
             .background(WearColors.Background)
+            // The canvas draws the words, so the screen reader gets the sung line as text.
+            .semantics { contentDescription = description }
             .pointerInput(showsLyrics, staticPage, onOpenSettings) {
                 detectTapGestures(
                     onTap = { if (showsLyrics || staticPage) onControls(!controls) },

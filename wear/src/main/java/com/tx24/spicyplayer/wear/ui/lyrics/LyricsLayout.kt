@@ -85,6 +85,8 @@ internal class LyricsLayout(
     /** A line of sung text: its drawn text, its words and what hangs under it. */
     class Line(
         val lit: TextLayoutResult,
+        /** The line as one string of text, for the screen reader. */
+        val text: String,
         val words: List<Word>,
         override val startMs: Long,
         val endMs: Long,
@@ -340,6 +342,7 @@ internal class LyricsLayout(
         }
         return Line(
             lit = lit,
+            text = text.toString(),
             words = words,
             startMs = line.startMs,
             endMs = line.endMs,
