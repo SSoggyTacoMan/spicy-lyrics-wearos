@@ -47,6 +47,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import com.tx24.spicyplayer.wear.data.WatchRepository
 import com.tx24.spicyplayer.wear.proto.WearCommandType
+import com.tx24.spicyplayer.wear.proto.WearLine
 import com.tx24.spicyplayer.wear.proto.WearLyrics
 import com.tx24.spicyplayer.wear.settings.AccentStyle
 import com.tx24.spicyplayer.wear.settings.Alignment as LyricAlignment
@@ -384,11 +385,19 @@ private fun Preview(settings: WearSettings, lyrics: WearLyrics?) {
     val gap = (base.value * settings.lineSpacing.scale * 0.55f).dp
     // The song being played, where there is one: a preview of your own lyrics says more than
     // a made-up line. The demo's words stand in before anything has arrived.
-    val lines = remember(lyrics) {
-        lyrics?.lines.orEmpty()
-            .filter { !it.background && it.words.isNotEmpty() }
-            .map { line -> line.words.joinToString(" ") { it.text } }
+    val source = remember(lyrics) {
+        lyrics?.lines.orEmpty().filter { !it.background && it.words.isNotEmpty() }
     }
+    // What the lyrics page would draw for each line under the current word modes.
+    fun shown(line: WearLine): String = when {
+        settings.translationMode == TranslationMode.Replace && !line.translation.isNullOrBlank() -> line.translation!!
+        else -> line.words.joinToString(" ") { word ->
+            if (settings.romanizationMode == RomanizationMode.Replace) {
+                word.romanized?.takeIf { it.isNotBlank() } ?: word.text
+            } else word.text
+        }
+    }
+    val lines = source.map(::shown)
     val middle = lines.size / 2
     val active = lines.getOrNull(middle) ?: "Midnight city, don't you let me go"
     val before = lines.getOrNull(middle - 1) ?: "Waiting in a car"
