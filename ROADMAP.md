@@ -260,6 +260,14 @@ a minute after the last heartbeat.
 - **Font setting** on the watch: Bundled (Spicy) or System typeface, preview included.
 - Fix: per-letter draw keeps each letter's row offset for wrapped held words.
 
+### 3.13 Fifth pass
+
+- **Perf:** no words are posed and the lyrics canvas draws nothing while the transport covers the
+  lyrics (only the ring and seconds tick); the backdrop isn't redrawn when its motion setting is
+  off. Both verified by the build and the frame-loop structure; frame times need the device.
+- **"Open on the phone"** button on the watch's Settings → Phone, wiring the previously dead
+  `OPEN_ON_PHONE` command to launching the phone's lyrics screen.
+
 ### 3.12 Fourth pass
 
 - **No-timing demo** (`DEMO_STATIC` / "Demo, no timing" button) with a romanization and a
