@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.Text
 import com.tx24.spicyplayer.wear.proto.WearLine
+import com.tx24.spicyplayer.wear.proto.displayText
 import com.tx24.spicyplayer.wear.proto.WearTimeline
 import com.tx24.spicyplayer.wear.settings.LineSpacing
 import com.tx24.spicyplayer.wear.settings.RomanizationMode
@@ -114,10 +115,13 @@ private fun StaticLine(
 ) {
     val colour = if (line.opposite) tint else Color.White
     val leanModifier = Modifier.offset(x = if (line.opposite) lean else 0.dp)
-    // Replace mode reads the translation instead of the words.
+    // Replace mode reads the translation or the pronunciation instead of the words.
     val replaceWithTranslation = translation == TranslationMode.Replace && !line.translation.isNullOrBlank()
     Text(
-        text = if (replaceWithTranslation) line.translation!! else lineText(line, romanization),
+        text = line.displayText(
+            replaceTranslation = replaceWithTranslation,
+            replaceRomanization = romanization == RomanizationMode.Replace,
+        ),
         color = colour.copy(alpha = if (background) 0.55f else 0.92f),
         fontSize = fontSize,
         fontFamily = fontFamily,
@@ -146,19 +150,6 @@ private fun StaticLine(
         )
     }
     Spacer(Modifier.height(gap))
-}
-
-/** The line's words joined as they are sung, with the pronunciation in place of the words if asked. */
-private fun lineText(line: WearLine, romanization: RomanizationMode): String = buildString {
-    for (word in line.words) {
-        val part = when (romanization) {
-            RomanizationMode.Replace -> word.romanized?.takeIf { it.isNotBlank() } ?: word.text
-            else -> word.text
-        }
-        if (part.isEmpty()) continue
-        if (isNotEmpty() && !word.attached && !last().isWhitespace() && !part.first().isWhitespace()) append(' ')
-        append(part)
-    }
 }
 
 /** The line's pronunciation on its own, for under the words. */
