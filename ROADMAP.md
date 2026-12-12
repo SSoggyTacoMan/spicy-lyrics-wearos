@@ -288,6 +288,15 @@ a minute after the last heartbeat.
 - Full CI check green after all of it: `assembleDebug testDebugUnitTest :core:test
   :wearproto:test :wear:assembleDebug :wear:lintDebug lintDebug` — 903 tests, 0 failures.
 
+### 3.15 Eighth pass (perf and freshness)
+
+- **Perf:** the phone encodes the clock once per tick instead of twice; motion-off poses cull rows
+  far from the song like Bloom's (with a test); the lyrics canvas reuses its row-centre buffer
+  across frames instead of allocating one per frame.
+- **Freshness:** the tile and complication rebuild when play/pause flips (previously stale until
+  the next song), and every 15th clock tick while playing so the progress ring creeps.
+- Full CI check green again: 904 tests, 0 failures.
+
 ### 3.12 Fourth pass
 
 - **No-timing demo** (`DEMO_STATIC` / "Demo, no timing" button) with a romanization and a
