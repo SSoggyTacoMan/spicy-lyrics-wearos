@@ -462,7 +462,7 @@ private fun DrawScope.drawWords(
                 val letterWidth = letter.w.coerceAtLeast(1f)
                 val letterHeight = letterLayout.size.height.toFloat()
                 val letterX = wordX + letter.x
-                val letterTop = wordTop
+                val letterTop = wordTop + letter.y
                 val letterPivot = Offset(letterX + letterWidth / 2f, letterTop + letterHeight / 2f)
                 val letterScale = if (letterPose.scale > 0f) letterPose.scale else 1f
                 withTransform({

@@ -77,8 +77,9 @@ internal class LyricsLayout(
     /** One letter of a held word: measured on its own, at its place in the word's layout. */
     class Letter(
         val layout: TextLayoutResult,
-        /** The letter's box in the word's own layout. */
+        /** The letter's box in the word's own layout: a long word can wrap, so the top matters too. */
         val x: Float,
+        val y: Float,
         val w: Float,
     )
 
@@ -262,6 +263,7 @@ internal class LyricsLayout(
             out += Letter(
                 layout = measurer.measure(AnnotatedString(letter.char), style.copy(color = Color.White)),
                 x = box.left,
+                y = box.top,
                 w = ((endBox?.right ?: box.right) - box.left).coerceAtLeast(1f),
             )
             offset += letter.char.length
