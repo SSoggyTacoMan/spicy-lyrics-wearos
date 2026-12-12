@@ -83,8 +83,9 @@ The watch app is not standalone: it needs the phone app with notification access
   screen` chooses the line alone, three lines or five; `Text size`, `Line width`, `Line spacing`
   and `Alignment` shape it further.
 - Bloom, the default, uses the phone's `BloomMotion`: the lyrics run 33.5 ms behind the song's
-  clock, one soft edge runs along each row, words lift as they start and held ones swell — a word
-  sung in syllables fills at its letters' own pace — and a finished line dims back after a moment. Spring is the
+  clock, one soft edge runs along each row, words lift as they start and held ones swell letter by
+  letter — each letter fills at its own syllable's pace, swells and pushes its neighbours — and a
+  finished line dims back after a moment. Spring is the
   other renderer: each word fills through its own width, swells, lifts and throws a halo on
   springs. `Settings → Motion → Style` switches; `Amount` (Full / Lite / Off) drops the halos or
   all motion.

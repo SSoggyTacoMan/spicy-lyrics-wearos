@@ -226,9 +226,9 @@ a minute after the last heartbeat.
   (`POSITION_SHIFT_MS`), a line-synced line lights whole with its own 300/400 ms tone instead of a
   wipe and glow, the break's dots fade with the group's leaving opacity instead of popping, and
   Spring mode lays lines out at its tighter 0.6 em gap.
-- **The fill follows a held word's syllables:** letter times now travel the wire (codec v2), and
-  `BloomMotion.pacedShare` paces the sweep edge letter by letter, as the phone's does. The
-  per-letter swell draw is still not ported.
+- **Held words swell letter by letter, the phone's signature:** letter times travel the wire
+  (codec v2), held words are measured per letter, the sweep edge keeps each syllable's pace
+  (`BloomMotion.pacedShare`), and the renderer draws each letter with the phone's flame swell.
 - **Static lyrics open as a scrolling text page** instead of a dead-end notice; the frame loop
   steps no word poses for them and skips the whole-song measurement.
 - **Sync nudge in the transport** (−/+ 50 ms lyric delay) while synced lyrics show, and **tap a
