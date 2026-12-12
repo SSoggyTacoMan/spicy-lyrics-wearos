@@ -95,7 +95,7 @@ signed with the debug key, so it pairs with a local debug or release phone build
 GitHub-release APK. Settings → Device → Watch on the phone turns the bridge off, and the watch's
 own settings (text size, line width and spacing, one/three/five lines, Bloom or Spring, glow,
 romanization, translation, background and timing) are behind the gear in the transport, and a
-sideways swipe on the lyrics leaves the app.
+rightward swipe on the lyrics leaves the app.
 [docs/wear.md](docs/wear.md) has the detail, and [ROADMAP.md](ROADMAP.md) has the state of
 things and what comes next.
 
