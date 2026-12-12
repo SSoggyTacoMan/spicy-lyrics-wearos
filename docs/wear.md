@@ -208,8 +208,9 @@ Debug builds send nothing to analytics, and the bridge logs under `SpicyWear`.
 ## Not done yet
 
 - The live tile and the watch-face complication read what the phone last sent and refresh on
-  their own schedule (a tile cannot animate per word); the tile shows the current line, the
-  complication the song's progress as a ranged value.
+  their own schedule (a tile cannot animate per word); the tile shows the current line and a
+  play/pause button, the complication the song, its line, its mark in one tint, or the song's
+  progress as a ranged value.
 - Standalone playback on the watch (Spotify offline, for example) has no phone media session to
   follow.
 - The Kawarp fallback on pre-Android-13 watches is a drifting still, not the warp.

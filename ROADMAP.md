@@ -234,6 +234,21 @@ a minute after the last heartbeat.
 - **Sync nudge in the transport** (−/+ 50 ms lyric delay) while synced lyrics show, and **tap a
   line to seek** without browsing first (the song's own line still opens the transport).
 
+### 3.10 Second pass (same sitting)
+
+- **Held words swell letter by letter**, the phone's signature: letter times on the wire (codec
+  v2), per-letter measurement in the layout, and a per-letter draw with the phone's flame
+  swell; the fill keeps each syllable's pace via `pacedShare`.
+- **The scroll into a line is timed by the room before that line**, as the phone's
+  `BloomMotion.scroll` does — the watch measured the gap before the line being sung, one line off.
+- **Duet lines lean to their side** of the column (12%), as the phone's duet columns do, on the
+  synced screen and the static page.
+- **Tile play/pause button** (via a manifest activity-alias, since tile launch actions can't set an
+  intent action) and **complication monochromatic + ranged (progress) variants**, all four types
+  advertised in the manifest.
+- **Now page shows the clock's health** (measured ping RTT vs wall-clock fallback).
+- Cleanup: dead `lastClockSeq`/`RESUME_AFTER_MS`/`near` removed; one HELLO per app open.
+
 ---
 
 ## 5. Verification matrix
