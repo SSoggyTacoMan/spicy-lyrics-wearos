@@ -288,8 +288,8 @@ internal object WearBridge : WatchFeed {
     }
 
     private fun writeClock(clock: WearClock) {
-        if (open) sendMessage(WearPaths.CLOCK, WearCodec.encodeClock(clock))
         val bytes = WearCodec.encodeClock(clock)
+        if (open) sendMessage(WearPaths.CLOCK, bytes)
         sendData(WearPaths.CLOCK) { it.putByteArray(WearPaths.KEY_PAYLOAD, bytes) }
     }
 
