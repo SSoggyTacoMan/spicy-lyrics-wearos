@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
@@ -115,6 +117,7 @@ import com.tx24.spicyplayer.wear.ui.settings.SettingsScreen
 import com.tx24.spicyplayer.wear.ui.theme.Glyphs
 import com.tx24.spicyplayer.wear.ui.theme.LocalAccent
 import com.tx24.spicyplayer.wear.ui.theme.LocalWatchMetrics
+import com.tx24.spicyplayer.wear.ui.theme.WatchMetrics
 import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
 import com.tx24.spicyplayer.wear.ui.theme.WearColors
 import com.tx24.spicyplayer.wear.ui.theme.appAccent
@@ -185,31 +188,12 @@ private fun LyricsScreen(
     // Lyrics with no timing get a plain scrolling page instead of the synced screen.
     val staticPage = timeline != null && state.lyricsMatch && timeline.rows.isNotEmpty() && !timeline.synced
     val fontSize = remember(settings.textSize, metrics.diameterDp, settings.linesShown) {
-        // One line on its own can take the screen; three lines share it. The size comes from the
-        // screen's dp, converted with the font scale left out so a large system font can't blow
-        // the lyrics up.
-        val focus = settings.linesShown == LinesShown.One
-        val share = if (focus) 0.118f else 0.086f
-        val px = metrics.diameterDp * share * settings.textSize.scale * density.density
-        with(Density(density.density, fontScale = 1f)) { px.toSp() }
+        lyricFontSize(settings, metrics, density)
     }
-    val motion = when (settings.effects) {
-        EffectLevel.Full -> Motion.Full
-        EffectLevel.Lite -> Motion.Lite
-        EffectLevel.None -> Motion.None
-    }
-    val animStyle = when (settings.motionStyle) {
-        MotionStyle.Bloom -> AnimStyle.Bloom
-        MotionStyle.Spring -> AnimStyle.Spring
-    }
+    val motion = settings.effects.toMotion()
+    val animStyle = settings.motionStyle.toAnimStyle()
     val frame = remember(settings.motionStyle) { LyricsFrame(animStyle) }
-    // The lyric column's width comes from the screen, not a fixed dp, and never outgrows the circle.
-    val wide = if (settings.linesShown.beside == 0) 1.06f else 1f
-    val columnDp = min(
-        metrics.contentWidthDp * settings.lineWidth.scale * wide,
-        (metrics.diameterDp - 34).coerceAtLeast(118).toFloat(),
-    )
-    val widthPx = with(density) { columnDp.dp.toPx() }.toInt()
+    val widthPx = lyricColumnPx(metrics, settings, density)
     val measurer = rememberTextMeasurer(cacheSize = 256)
     // Measured off the main thread: every line and word at once used to freeze a song change.
     var layout by remember { mutableStateOf<LyricsLayout?>(null) }
@@ -222,25 +206,7 @@ private fun LyricsScreen(
             return@LaunchedEffect
         }
         val built = withContext(Dispatchers.Default) {
-            LyricsLayout(
-                timeline = tl,
-                measurer = measurer,
-                columnPx = widthPx,
-                fontSize = fontSize,
-                romanization = settings.romanizationMode,
-                translation = settings.translationMode,
-                backgroundVocals = settings.backgroundVocals,
-                alignment = settings.alignment,
-                density = density,
-                lineSpacing = settings.lineSpacing,
-                // Spring packs its lines a quarter tighter than Bloom, as the phone's layout does.
-                gapEm = if (animStyle == AnimStyle.Spring) BloomMotion.SPRING_GAP_EM else BloomMotion.GAP_EM,
-                fontFamily = when (settings.font) {
-                    FontChoice.Bundled -> LyricsFont
-                    FontChoice.System -> FontFamily.Default
-                },
-                interludeDots = settings.interludeDots,
-            )
+            lyricsLayout(tl, measurer, widthPx, fontSize, settings, density, animStyle)
         }
         // The hand's scroll can't leave the song: bounded by the first and last rows' focus.
         frame.manual.min = focusFor(built, 0)
@@ -251,84 +217,12 @@ private fun LyricsScreen(
     // The one frame clock: while the screen is up and not quiet it ticks every frame, stepping the
     // lyrics, the background (throttled to 24 fps) and the transport's ring with it. Paused and
     // settled, it sleeps and only checks whether anything moved.
-    var backdropNs by remember { mutableLongStateOf(0L) }
-    var secVersion by remember { mutableLongStateOf(0L) }
-    var lastSec = -1L
-    var lastBackdropNs = 0L
-    // The line being sung, read out by TalkBack: updated only when the row changes, so the
-    // frame loop doesn't rebuild the text (or the semantics) every frame.
-    var sungLine by remember { mutableStateOf("") }
-    var sungRow = -2
+    val clock = remember { LyricsClock() }
     // The static page has no sung line: announce the whole song as text instead.
-    LaunchedEffect(timeline) {
-        val tl = timeline
-        sungRow = -2
-        sungLine = if (tl != null && !tl.synced) {
-            tl.rows.filterIsInstance<WearTimeline.Vocal>().joinToString(separator = "\n") { v ->
-                v.lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim()
-            }
-        } else ""
-    }
+    LaunchedEffect(timeline) { clock.resetFor(timeline) }
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(repository, settings, ambient, frame, layout, controls) {
-        while (true) {
-            val l = layout
-            if (ambient) {
-                delay(AMBIENT_STEP_MS)
-                if (l != null) {
-                    val row = activeRow(l, frame.poses, currentPosition(repository, settings))
-                    if (row != sungRow) {
-                        sungRow = row
-                        sungLine = lineTextAt(l, row)
-                    }
-                }
-            } else if (staticPage || l == null) {
-                // No words to step (static lyrics, or no lyrics at all): the backdrop alone
-                // moves, at its own rate, and the clock's seconds still tick over. With the
-                // motion setting off it stays still and the loop just idles.
-                if (settings.motion) {
-                    delay(BACKGROUND_FRAME_MS)
-                    backdropNs = System.nanoTime()
-                } else {
-                    delay(200)
-                }
-                val sec = currentPosition(repository, settings) / 1_000L
-                if (sec != lastSec) {
-                    lastSec = sec
-                    secVersion = sec
-                }
-            } else if (frame.quiet && !controls) {
-                delay(80)
-                frame.wakeIfMoved(currentPosition(repository, settings))
-            } else {
-                withFrameNanos { nanos ->
-                    val position = currentPosition(repository, settings)
-                    if (controls) {
-                        // The transport covers the lyrics: tick the chrome clock only.
-                        frame.tickChrome(nanos / 1_000_000)
-                    } else {
-                        val snapped = frame.tick(l, position, nanos / 1_000_000, motion, settings.fadePrevious)
-                        val row = activeRow(l, frame.poses, position)
-                        if (row != sungRow) {
-                            sungRow = row
-                            sungLine = lineTextAt(l, row)
-                        }
-                        if (snapped >= 0 && settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    // The backdrop moves at its own 24 fps — and not at all when the motion
-                    // setting is off, where every redraw would draw the same still picture.
-                    if (settings.motion && nanos - lastBackdropNs >= BACKGROUND_FRAME_NS) {
-                        lastBackdropNs = nanos
-                        backdropNs = nanos
-                    }
-                    val sec = position / 1_000L
-                    if (sec != lastSec) {
-                        lastSec = sec
-                        secVersion = sec
-                    }
-                }
-            }
-        }
+        runLyricsFrames(clock, repository, settings, ambient, staticPage, frame, layout, controls, motion, haptic)
     }
     // The transport closes itself after nine seconds idle; a touch on it restarts the clock.
     var lastInteractMs by remember { mutableLongStateOf(0L) }
@@ -368,19 +262,15 @@ private fun LyricsScreen(
                     .onRotaryScrollEvent { event ->
                         if (pager.currentPage != 1) return@onRotaryScrollEvent false
                         val steps = volumeDetent.add(event.verticalScrollPixels)
-                        if (steps != 0) {
-                            repeat(kotlin.math.abs(steps)) {
-                                if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                repository.command(if (steps > 0) WearCommandType.VOLUME_UP else WearCommandType.VOLUME_DOWN)
-                            }
-                        }
+                        if (steps != 0) turnVolume(steps, repository, settings.haptics, haptic)
                         steps != 0
                     },
             ) { page ->
                 when (page) {
                     0 -> LyricsPage(
                         state, repository, settings, ambient, frame, layout, timeline, showsLyrics, staticPage,
-                        fontSize, positionProvider, { backdropNs }, secVersion, sungLine,
+                        fontSize, positionProvider, { clock.backdropNs.longValue }, clock.secVersion.longValue,
+                        clock.sungLine.value,
                         controls, open, lyricAlpha,
                         rotaryActive = { pager.currentPage == 0 },
                         onControls = { controls = it },
@@ -388,7 +278,7 @@ private fun LyricsScreen(
                         onOpenSettings = onOpenSettings,
                     )
                     else -> SongPage(
-                        state, repository, settings, ambient, frame, { backdropNs }, secVersion,
+                        state, repository, settings, ambient, frame, { clock.backdropNs.longValue }, clock.secVersion.longValue,
                         onDone = { scope.launch { pager.animateScrollToPage(0) } },
                         onSettings = onOpenSettings,
                     )
@@ -396,6 +286,191 @@ private fun LyricsScreen(
             }
         }
     }
+}
+
+/** The frame loop's state: what it writes and the page reads, kept out of the composable's body. */
+private class LyricsClock {
+    val backdropNs = mutableLongStateOf(0L)
+    val secVersion = mutableLongStateOf(0L)
+    val sungLine = mutableStateOf("")
+    var lastSec = -1L
+    var lastBackdropNs = 0L
+    var sungRow = -2
+
+    /** The static page announces the whole song as text; synced lyrics announce the line being sung. */
+    fun resetFor(timeline: WearTimeline?) {
+        sungRow = -2
+        sungLine.value = if (timeline != null && !timeline.synced) {
+            timeline.rows.filterIsInstance<WearTimeline.Vocal>().joinToString(separator = "\n") { v ->
+                v.lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim()
+            }
+        } else ""
+    }
+
+    /** Updates the sung line only when [row] changes, so the loop doesn't rebuild the text every frame. */
+    fun sing(layout: LyricsLayout, row: Int) {
+        if (row != sungRow) {
+            sungRow = row
+            sungLine.value = lineTextAt(layout, row)
+        }
+    }
+
+    /** Bumps the seconds version when the clock's second changes, so the transport redraws once a second. */
+    fun second(positionMs: Long) {
+        val sec = positionMs / 1_000L
+        if (sec != lastSec) {
+            lastSec = sec
+            secVersion.longValue = sec
+        }
+    }
+}
+
+/** One loop of the lyrics frames: ambient steps slowly, static lyrics move only the backdrop, synced lyrics tick every frame. */
+private suspend fun runLyricsFrames(
+    clock: LyricsClock,
+    repository: WatchRepository,
+    settings: WearSettings,
+    ambient: Boolean,
+    staticPage: Boolean,
+    frame: LyricsFrame,
+    layout: LyricsLayout?,
+    controls: Boolean,
+    motion: Motion,
+    haptic: HapticFeedback,
+) {
+    while (true) {
+        val l = layout
+        when {
+            ambient -> ambientStep(clock, repository, settings, frame, l)
+            // No words to step (static lyrics, or no lyrics at all): the backdrop alone moves.
+            staticPage || l == null -> backdropStep(clock, repository, settings)
+            frame.quiet && !controls -> {
+                delay(80)
+                frame.wakeIfMoved(currentPosition(repository, settings))
+            }
+            else -> withFrameNanos { nanos ->
+                frameStep(clock, repository, settings, frame, l, controls, motion, haptic, nanos)
+            }
+        }
+    }
+}
+
+private suspend fun ambientStep(
+    clock: LyricsClock,
+    repository: WatchRepository,
+    settings: WearSettings,
+    frame: LyricsFrame,
+    layout: LyricsLayout?,
+) {
+    delay(AMBIENT_STEP_MS)
+    if (layout != null) clock.sing(layout, activeRow(layout, frame.poses, currentPosition(repository, settings)))
+}
+
+/** The backdrop moves at its own rate with the motion setting on; the clock's seconds still tick over. */
+private suspend fun backdropStep(clock: LyricsClock, repository: WatchRepository, settings: WearSettings) {
+    if (settings.motion) {
+        delay(BACKGROUND_FRAME_MS)
+        clock.backdropNs.longValue = System.nanoTime()
+    } else {
+        delay(200)
+    }
+    clock.second(currentPosition(repository, settings))
+}
+
+private fun frameStep(
+    clock: LyricsClock,
+    repository: WatchRepository,
+    settings: WearSettings,
+    frame: LyricsFrame,
+    layout: LyricsLayout,
+    controls: Boolean,
+    motion: Motion,
+    haptic: HapticFeedback,
+    nanos: Long,
+) {
+    val position = currentPosition(repository, settings)
+    if (controls) {
+        // The transport covers the lyrics: tick the chrome clock only.
+        frame.tickChrome(nanos / 1_000_000)
+    } else {
+        val snapped = frame.tick(layout, position, nanos / 1_000_000, motion, settings.fadePrevious)
+        clock.sing(layout, activeRow(layout, frame.poses, position))
+        if (snapped >= 0 && settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    // The backdrop moves at its own 24 fps, and not at all when the motion setting is off, where
+    // every redraw would draw the same still picture.
+    if (settings.motion && nanos - clock.lastBackdropNs >= BACKGROUND_FRAME_NS) {
+        clock.lastBackdropNs = nanos
+        clock.backdropNs.longValue = nanos
+    }
+    clock.second(position)
+}
+
+/** The crown turns the phone's volume, one step per detent. */
+private fun turnVolume(steps: Int, repository: WatchRepository, haptics: Boolean, haptic: HapticFeedback) {
+    repeat(kotlin.math.abs(steps)) {
+        if (haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        repository.command(if (steps > 0) WearCommandType.VOLUME_UP else WearCommandType.VOLUME_DOWN)
+    }
+}
+
+private fun lyricFontSize(settings: WearSettings, metrics: WatchMetrics, density: Density): TextUnit {
+    // One line on its own can take the screen; three lines share it. The size comes from the
+    // screen's dp, converted with the font scale left out so a large system font can't blow the
+    // lyrics up.
+    val focus = settings.linesShown == LinesShown.One
+    val share = if (focus) 0.118f else 0.086f
+    val px = metrics.diameterDp * share * settings.textSize.scale * density.density
+    return with(Density(density.density, fontScale = 1f)) { px.toSp() }
+}
+
+/** The lyric column's width comes from the screen, not a fixed dp, and never outgrows the circle. */
+private fun lyricColumnPx(metrics: WatchMetrics, settings: WearSettings, density: Density): Int {
+    val wide = if (settings.linesShown.beside == 0) 1.06f else 1f
+    val columnDp = min(
+        metrics.contentWidthDp * settings.lineWidth.scale * wide,
+        (metrics.diameterDp - 34).coerceAtLeast(118).toFloat(),
+    )
+    return with(density) { columnDp.dp.toPx() }.toInt()
+}
+
+private fun lyricsLayout(
+    tl: WearTimeline,
+    measurer: TextMeasurer,
+    widthPx: Int,
+    fontSize: TextUnit,
+    settings: WearSettings,
+    density: Density,
+    animStyle: AnimStyle,
+): LyricsLayout = LyricsLayout(
+    timeline = tl,
+    measurer = measurer,
+    columnPx = widthPx,
+    fontSize = fontSize,
+    romanization = settings.romanizationMode,
+    translation = settings.translationMode,
+    backgroundVocals = settings.backgroundVocals,
+    alignment = settings.alignment,
+    density = density,
+    lineSpacing = settings.lineSpacing,
+    // Spring packs its lines a quarter tighter than Bloom, as the phone's layout does.
+    gapEm = if (animStyle == AnimStyle.Spring) BloomMotion.SPRING_GAP_EM else BloomMotion.GAP_EM,
+    fontFamily = when (settings.font) {
+        FontChoice.Bundled -> LyricsFont
+        FontChoice.System -> FontFamily.Default
+    },
+    interludeDots = settings.interludeDots,
+)
+
+private fun EffectLevel.toMotion(): Motion = when (this) {
+    EffectLevel.Full -> Motion.Full
+    EffectLevel.Lite -> Motion.Lite
+    EffectLevel.None -> Motion.None
+}
+
+private fun MotionStyle.toAnimStyle(): AnimStyle = when (this) {
+    MotionStyle.Bloom -> AnimStyle.Bloom
+    MotionStyle.Spring -> AnimStyle.Spring
 }
 
 @Composable
