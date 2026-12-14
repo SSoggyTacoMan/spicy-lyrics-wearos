@@ -1,6 +1,5 @@
 package com.tx24.spicyplayer.lyrics.spicy.animation
 
-import androidx.compose.animation.core.CubicBezierEasing
 import com.tx24.spicyplayer.lyrics.spicy.models.Line
 import kotlin.math.abs
 import kotlin.math.cos
@@ -37,16 +36,24 @@ object BloomMotion {
     const val SCALE_IN_DELAY_MS = 150
     const val SCALE_OUT_MS = 350
     const val SCALE_OUT_DELAY_MS = 50
-    val SCALE_EASE = CubicBezierEasing(0.4f, 0.1f, 0f, 1f)
+    val SCALE_EASE = BezierEase(0.4f, 0.1f, 0f, 1f)
 
     /** A finished line dims back to rest a moment after it ends. */
     const val DIM_MS = 350
     const val DIM_DELAY_MS = 250
-    val DIM_EASE = CubicBezierEasing(0.39f, 0.575f, 0.565f, 1f)
+    val DIM_EASE = BezierEase(0.39f, 0.575f, 0.565f, 1f)
     /** A line-synced line lights up and dims as a whole: up quicker than down. */
     const val LINE_LIGHT_MS = 300
     const val LINE_DIM_MS = 400
-    val LINE_TONE_EASE = CubicBezierEasing(0.33f, 0f, 0.2f, 1f)
+    /** The line-synced line's tone ease, as a function of its 0..1 progress. */
+    fun lineToneEase(t: Float): Float = LINE_TONE_EASE.at(t.coerceIn(0f, 1f))
+    /** The line-grow ease, as a function of its 0..1 progress. */
+    fun scaleEase(t: Float): Float = SCALE_EASE.at(t.coerceIn(0f, 1f))
+    /** The line-dim ease, as a function of its 0..1 progress. */
+    fun dimEase(t: Float): Float = DIM_EASE.at(t.coerceIn(0f, 1f))
+    /** The scroll's curve, for the rows' own ripple. */
+    fun scrollEase(fraction: Float): Float = SCROLL_EASE.at(fraction.coerceIn(0f, 1f))
+    val LINE_TONE_EASE = BezierEase(0.33f, 0f, 0.2f, 1f)
 
     // ── The fill ────────────────────────────────────────────────────────────────────────────
 
@@ -192,8 +199,8 @@ object BloomMotion {
     const val GLOW_ALPHA = 0.5f
     /** The glow's blur radius: 0.17em plus one px of the 56px desktop lyrics. */
     const val GLOW_RADIUS_EM = 0.17f + 1f / 56f
-    private val emphasisEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
-    private fun ease(x: Double) = emphasisEase.transform(x.coerceIn(0.0, 1.0).toFloat()).toDouble()
+    private val emphasisEase = BezierEase(0.25f, 0.1f, 0.25f, 1f)
+    private fun ease(x: Double) = emphasisEase.at(x.coerceIn(0.0, 1.0).toFloat()).toDouble()
 
     /**
      * Every letter of a held word at one moment. [rest] is set when all of them are at rest,
@@ -301,10 +308,9 @@ object BloomMotion {
     private const val EXIT_GROW_MS = 750.0
     private const val EXIT_SHRINK_MS = 250.0
     private const val EXIT_SCALE = 0.5
-    private val dotFillEase = CubicBezierEasing(0f, 0.25f, 1f, 0.58f)
-    private val dotExitEase = CubicBezierEasing(0.25f, 0f, 1f, 0.2f)
-    private val dotBreathEase = CubicBezierEasing(0.5f, 0.02f, 0.42f, 0.98f)
-    private fun CubicBezierEasing.at(x: Double) = transform(x.coerceIn(0.0, 1.0).toFloat()).toDouble()
+    private val dotFillEase = BezierEase(0f, 0.25f, 1f, 0.58f)
+    private val dotExitEase = BezierEase(0.25f, 0f, 1f, 0.2f)
+    private val dotBreathEase = BezierEase(0.5f, 0.02f, 0.42f, 0.98f)
 
     /** When the group starts to leave: [closeMs] is how long before the line's end it closes. */
     private fun exitAt(duration: Long, closeMs: Long) = maxOf(0.0, (duration - closeMs - EXIT_GROW_MS))
@@ -366,7 +372,7 @@ object BloomMotion {
     private const val SCROLL_MAX_MS = 750
     private const val SCROLL_GAP_FROM_MS = 200L
     private const val SCROLL_GAP_TO_MS = 750L
-    val SCROLL_EASE = CubicBezierEasing(0.4f, 0.1f, 0f, 1f)
+    val SCROLL_EASE = BezierEase(0.4f, 0.1f, 0f, 1f)
     private val ROW_DELAYS_MS = intArrayOf(25, 44, 56, 63)
 
     /** How long the move into the next line takes, and how far ahead of it the scroll may start. */

@@ -87,7 +87,7 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import com.tx24.spicyplayer.wear.BuildConfig
 import com.tx24.spicyplayer.wear.anim.AnimStyle
-import com.tx24.spicyplayer.wear.anim.BloomMotion
+import com.tx24.spicyplayer.lyrics.spicy.animation.BloomMotion
 import com.tx24.spicyplayer.wear.anim.Motion
 import com.tx24.spicyplayer.wear.anim.RotaryDetent
 import com.tx24.spicyplayer.wear.data.WatchRepository

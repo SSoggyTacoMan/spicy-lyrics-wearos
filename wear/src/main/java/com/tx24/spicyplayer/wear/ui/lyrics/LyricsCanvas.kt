@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp as lerpFloat
 import com.tx24.spicyplayer.wear.anim.AnimStyle
-import com.tx24.spicyplayer.wear.anim.BloomMotion
+import com.tx24.spicyplayer.lyrics.spicy.animation.BloomMotion
 import com.tx24.spicyplayer.wear.anim.DotPose
 import com.tx24.spicyplayer.wear.anim.ElementState
 import com.tx24.spicyplayer.wear.anim.LinePose

@@ -1,5 +1,9 @@
 package com.tx24.spicyplayer.wear.anim
 
+import com.tx24.spicyplayer.lyrics.spicy.animation.BloomMotion
+import com.tx24.spicyplayer.lyrics.spicy.animation.BezierEase
+import com.tx24.spicyplayer.lyrics.spicy.animation.Ease
+
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.min

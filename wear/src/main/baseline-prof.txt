@@ -11,7 +11,7 @@ Lcom/tx24/spicyplayer/wear/ui/settings/SettingsScreenKt;
 Lcom/tx24/spicyplayer/wear/data/WatchRepository;
 Lcom/tx24/spicyplayer/wear/settings/WearSettings;
 Lcom/tx24/spicyplayer/wear/anim/WearAnimator;
-Lcom/tx24/spicyplayer/wear/anim/BloomMotion;
+Lcom/tx24/spicyplayer/lyrics/spicy/animation/BloomMotion;
 Lcom/tx24/spicyplayer/wear/anim/RippleScroll;
 Lcom/tx24/spicyplayer/wear/anim/ManualScroll;
 Lcom/tx24/spicyplayer/wear/proto/WearTimeline;

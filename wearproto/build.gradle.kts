@@ -17,5 +17,7 @@ kotlin {
 }
 
 dependencies {
+    // The Bloom motion and its curves live in :core, shared with the phone app.
+    api(project(":core"))
     testImplementation("junit:junit:4.13.2")
 }

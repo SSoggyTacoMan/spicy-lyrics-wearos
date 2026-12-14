@@ -5,6 +5,7 @@ plugins {
 }
 
 android {
+    packaging.resources.excludes += "/META-INF/{CONTRIBUTORS.md,LICENSE.md,NOTICE.md,README.md}"
     namespace = "com.tx24.spicyplayer.wear"
     compileSdk = 37
 

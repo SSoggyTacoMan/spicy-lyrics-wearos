@@ -1,5 +1,7 @@
 package com.tx24.spicyplayer.wear.anim
 
+import com.tx24.spicyplayer.lyrics.spicy.animation.Ease
+
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -129,37 +131,6 @@ internal class Spline(vararg points: Pair<Float, Float>) {
             for (i in n - 2 downTo 0) ks[i] = (d[i] - c[i] * ks[i + 1]) / b[i]
             return ks
         }
-    }
-}
-
-/** A curve from 0 to 1 over a fraction 0 to 1. */
-internal interface Ease {
-    fun at(fraction: Float): Float
-}
-
-/** A cubic Bézier through (0,0), ([x1],[y1]), ([x2],[y2]) and (1,1), as CSS timing functions are written. */
-internal class BezierEase(
-    private val x1: Float,
-    private val y1: Float,
-    private val x2: Float,
-    private val y2: Float,
-) : Ease {
-    override fun at(fraction: Float): Float {
-        if (fraction <= 0f) return 0f
-        if (fraction >= 1f) return 1f
-        var low = 0f
-        var high = 1f
-        var t = fraction
-        repeat(12) {
-            if (curve(t, x1, x2) < fraction) low = t else high = t
-            t = (low + high) / 2f
-        }
-        return curve(t, y1, y2)
-    }
-
-    private fun curve(t: Float, first: Float, second: Float): Float {
-        val u = 1f - t
-        return 3f * u * u * t * first + 3f * u * t * t * second + t * t * t
     }
 }
 
