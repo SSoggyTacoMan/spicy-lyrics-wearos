@@ -176,20 +176,8 @@ class WearAnimator {
         val poses = out ?: ArrayList(lines.size)
         poses.clear()
         // Like Bloom's, only the rows near the song get real poses; the rest share one.
-        var focusRow = lines.firstOrNull { stateAt(positionMs, it.startMs, it.endMs) == ElementState.Active }?.row
-        if (focusRow == null) {
-            focusRow = lines.lastOrNull { it.startMs <= positionMs }?.row ?: lines.firstOrNull()?.row
-        }
-        val far = LinePose(
-            state = ElementState.NotSung,
-            opacity = REST_OPACITY,
-            scale = 1f,
-            blur = 0f,
-            fill = -50f,
-            glow = 0f,
-            words = NO_WORDS,
-            dots = NO_DOTS,
-        )
+        val focusRow = focusRowOf(lines, positionMs)
+        val far = farPose(-50f)
         for (line in lines) {
             if (focusRow != null && abs(line.row - focusRow) > ANIMATED_ROWS) {
                 poses += far
@@ -251,20 +239,8 @@ class WearAnimator {
         val fade = BloomMotion.FADE_EM * textPx
         // Only the rows the screen can show need their words stepped. A long song has hundreds,
         // and doing all of them every frame is most of a watch's frame budget.
-        var focusRow = lines.firstOrNull { stateAt(positionMs, it.startMs, it.endMs) == ElementState.Active }?.row
-        if (focusRow == null) {
-            focusRow = lines.lastOrNull { it.startMs <= positionMs }?.row ?: lines.firstOrNull()?.row
-        }
-        val far = LinePose(
-            state = ElementState.NotSung,
-            opacity = REST_OPACITY,
-            scale = 1f,
-            blur = 0f,
-            fill = -50f,
-            glow = 0f,
-            words = NO_WORDS,
-            dots = NO_DOTS,
-        )
+        val focusRow = focusRowOf(lines, positionMs)
+        val far = farPose(-50f)
         for (line in lines) {
             // A long song has hundreds of rows and the screen shows five: one pose, reused,
             // stands in for everything too far away to draw.
@@ -477,16 +453,7 @@ class WearAnimator {
 
         val poses = out ?: ArrayList(lines.size)
         poses.clear()
-        val far = LinePose(
-            state = ElementState.NotSung,
-            opacity = REST_OPACITY,
-            scale = 1f,
-            blur = 0f,
-            fill = UNSUNG_FILL,
-            glow = 0f,
-            words = NO_WORDS,
-            dots = NO_DOTS,
-        )
+        val far = farPose(UNSUNG_FILL)
         for (index in lines.indices) {
             val line = lines[index]
             if (activeRow >= 0 && abs(line.row - activeRow) > ANIMATED_ROWS) {
@@ -828,3 +795,21 @@ private fun progressAt(positionMs: Long, startMs: Long, endMs: Long): Float = wh
     positionMs >= endMs -> 1f
     else -> (positionMs - startMs).toFloat() / (endMs - startMs).toFloat()
 }
+
+/** The row the screen is centred on: the one being sung, else the last one started, else the first. */
+private fun focusRowOf(lines: List<AnimLine>, positionMs: Long): Int? {
+    lines.firstOrNull { stateAt(positionMs, it.startMs, it.endMs) == ElementState.Active }?.let { return it.row }
+    return lines.lastOrNull { it.startMs <= positionMs }?.row ?: lines.firstOrNull()?.row
+}
+
+/** The pose every row too far from the song shares: at rest, with no words or dots to step. */
+private fun farPose(fill: Float) = LinePose(
+    state = ElementState.NotSung,
+    opacity = REST_OPACITY,
+    scale = 1f,
+    blur = 0f,
+    fill = fill,
+    glow = 0f,
+    words = NO_WORDS,
+    dots = NO_DOTS,
+)
