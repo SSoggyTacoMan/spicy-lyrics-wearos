@@ -76,10 +76,13 @@ Spicy Lyrics Mobile is free and open source. If it's useful to you:
 </p>
 
 The watch app shows the same word-synced lyrics on a Galaxy Watch or Pixel Watch, with the
-transport on the wrist. It follows the phone's player, so Spotify on the phone (including Spotify
+transport on the wrist — held words swell letter by letter, a tap on a line seeks there, and a
+small −/+ nudge in the transport fixes the sync on the spot. Lyrics with no timing open as a
+scrollable page. It follows the phone's player, so Spotify on the phone (including Spotify
 Connect) works; music played offline on the watch itself does not reach the phone. Bloom and
-Spring motion, the phone's Kawarp background run on the watch, a one-line focus mode and the
-phone's core display options are all there; the watch never needs a source key of its own.
+Spring motion, the phone's Kawarp background run on the watch, a one-line focus mode, the tile with
+its play/pause button, the watch-face complication and the phone's core display options are all
+there; the watch never needs a source key of its own.
 
 ```sh
 ./gradlew :app:assembleDebug :wear:assembleDebug
@@ -91,7 +94,8 @@ must be the same build: debug with debug, release with release. A watch app buil
 signed with the debug key, so it pairs with a local debug or release phone build, not with the
 GitHub-release APK. Settings → Device → Watch on the phone turns the bridge off, and the watch's
 own settings (text size, line width and spacing, one/three/five lines, Bloom or Spring, glow,
-romanization, background and timing) are behind the gear in the transport.
+romanization, translation, background and timing) are behind the gear in the transport, and a
+rightward swipe on the lyrics leaves the app.
 [docs/wear.md](docs/wear.md) has the detail, and [ROADMAP.md](ROADMAP.md) has the state of
 things and what comes next.
 

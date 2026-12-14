@@ -797,10 +797,10 @@ class LyricsAnimator(
             val lineSynced = lyricsType == LyricsType.Line
             when {
                 target == 1f && !lineSynced -> coroutineScope.launch { anim.snapTo(1f) }
-                target == 1f -> coroutineScope.launch { anim.animateTo(1f, tween(BloomMotion.LINE_LIGHT_MS, easing = BloomMotion.LINE_TONE_EASE)) }
-                lineSynced -> coroutineScope.launch { anim.animateTo(0f, tween(BloomMotion.LINE_DIM_MS, easing = BloomMotion.LINE_TONE_EASE)) }
+                target == 1f -> coroutineScope.launch { anim.animateTo(1f, tween(BloomMotion.LINE_LIGHT_MS, easing = BloomMotion.LINE_TONE_EASE.toEasing())) }
+                lineSynced -> coroutineScope.launch { anim.animateTo(0f, tween(BloomMotion.LINE_DIM_MS, easing = BloomMotion.LINE_TONE_EASE.toEasing())) }
                 else -> coroutineScope.launch {
-                    anim.animateTo(0f, tween(BloomMotion.DIM_MS, delayMillis = BloomMotion.DIM_DELAY_MS, easing = BloomMotion.DIM_EASE))
+                    anim.animateTo(0f, tween(BloomMotion.DIM_MS, delayMillis = BloomMotion.DIM_DELAY_MS, easing = BloomMotion.DIM_EASE.toEasing()))
                 }
             }
         }
@@ -816,8 +816,8 @@ class LyricsAnimator(
         val target = if (isActive) 1f else 0f
         val anim = rowToneAnims.getOrPut(lineIdx) { Animatable(target) }
         if (anim.targetValue != target) {
-            val spec = if (isActive) tween<Float>(BloomMotion.LINE_LIGHT_MS, easing = BloomMotion.LINE_TONE_EASE)
-                else tween(BloomMotion.DIM_MS, delayMillis = BloomMotion.DIM_DELAY_MS, easing = BloomMotion.DIM_EASE)
+            val spec = if (isActive) tween<Float>(BloomMotion.LINE_LIGHT_MS, easing = BloomMotion.LINE_TONE_EASE.toEasing())
+                else tween(BloomMotion.DIM_MS, delayMillis = BloomMotion.DIM_DELAY_MS, easing = BloomMotion.DIM_EASE.toEasing())
             coroutineScope.launch { anim.animateTo(target, spec) }
         }
         return anim.value
@@ -843,8 +843,8 @@ class LyricsAnimator(
         val target = if (focused) 1f else BloomMotion.INACTIVE_SCALE
         val anim = lineScaleAnims.getOrPut(lineIdx) { Animatable(target) }
         if (anim.targetValue != target) {
-            val spec = if (focused) tween<Float>(BloomMotion.SCALE_IN_MS, BloomMotion.SCALE_IN_DELAY_MS, BloomMotion.SCALE_EASE)
-                else tween(BloomMotion.SCALE_OUT_MS, BloomMotion.SCALE_OUT_DELAY_MS, BloomMotion.SCALE_EASE)
+            val spec = if (focused) tween<Float>(BloomMotion.SCALE_IN_MS, BloomMotion.SCALE_IN_DELAY_MS, BloomMotion.SCALE_EASE.toEasing())
+                else tween(BloomMotion.SCALE_OUT_MS, BloomMotion.SCALE_OUT_DELAY_MS, BloomMotion.SCALE_EASE.toEasing())
             coroutineScope.launch { anim.animateTo(target, spec) }
         }
         return anim.value

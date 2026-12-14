@@ -72,6 +72,7 @@ internal enum class RomanizationMode(val label: String) {
 internal enum class TranslationMode(val label: String) {
     Off("Off"),
     Under("Under each line"),
+    Replace("Replace the line"),
 }
 
 /** How wide the lyric column is: a narrower column wraps sooner and reads larger. */
@@ -79,6 +80,12 @@ internal enum class LineWidth(val label: String, val scale: Float) {
     Narrow("Narrow", 0.88f),
     Normal("Normal", 1f),
     Wide("Wide", 1.1f),
+}
+
+/** Which typeface the lyrics are drawn in: the bundled one, or the watch's own. */
+internal enum class FontChoice(val label: String) {
+    Bundled("Spicy"),
+    System("System"),
 }
 
 /** How far the background steps back from the words. */
@@ -108,6 +115,7 @@ internal class WearSettings private constructor(context: Context) {
     var lineSpacing by enumPref("line_spacing", LineSpacing.Normal)
     var linesShown by enumPref("lines_shown", LinesShown.Three)
     var lineWidth by enumPref("line_width", LineWidth.Normal)
+    var font by enumPref("font", FontChoice.Bundled)
     var backgroundDim by enumPref("background_dim", BackgroundDim.Normal)
     var romanizationMode by enumPref("romanization_mode", RomanizationMode.Under)
     var translationMode by enumPref("translation_mode", TranslationMode.Under)
@@ -146,6 +154,7 @@ internal class WearSettings private constructor(context: Context) {
         lineSpacing = LineSpacing.Normal
         linesShown = LinesShown.Three
         lineWidth = LineWidth.Normal
+        font = FontChoice.Bundled
         backgroundDim = BackgroundDim.Normal
         romanizationMode = RomanizationMode.Under
         translationMode = TranslationMode.Under

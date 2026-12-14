@@ -69,7 +69,7 @@ which is why the transport names the player (e.g. `SPOTIFY`) above the title.
 
 DataItems wait for the watch when it isn't connected (so the tile and the next launch open on the
 last song); Messages are never queued. Payloads are a versioned binary format with a gzipped
-lyrics body and delta-encoded word times — a whole song is a few kB.
+lyrics body and delta-encoded word and letter times — a whole song is a few kB.
 
 **Time.** The phone stamps each position with its wall clock; the watch reads the song through
 its own clock, compensating the measured offset (pings refine it). A correction under 400 ms is
@@ -190,7 +190,8 @@ a minute after the last heartbeat.
   the words read over the shader. Ring with a thumb, drag to seek, tap anywhere to close.
 - Empty state: note glyph, tighter copy, one accent button.
 - Settings: the *Now* status pills, a live preview, section headers.
-- Duet lines take the song's colour, softened; background vocals sit smaller under their line.
+- Duet lines take the song's colour, softened, and lean to their side of the column as the
+  phone's duet columns do; background vocals sit smaller under their line.
 
 ### 3.8 Publishing
 
@@ -218,6 +219,116 @@ a minute after the last heartbeat.
 - `WearCommandService`: transport commands, hello/bye/ping.
 - Settings → Device → Watch: on/off, status dot, romanize for the watch, build-pairing notes.
 - Session picker fix: a buffering Connect player beats a paused local one.
+
+### 3.9 Fidelity and small features (this pass)
+
+- **Bloom caught up with the phone's:** the lyrics now run 33.5 ms behind the song's clock
+  (`POSITION_SHIFT_MS`), a line-synced line lights whole with its own 300/400 ms tone instead of a
+  wipe and glow, the break's dots fade with the group's leaving opacity instead of popping, and
+  Spring mode lays lines out at its tighter 0.6 em gap.
+- **Held words swell letter by letter, the phone's signature:** letter times travel the wire
+  (codec v2), held words are measured per letter, the sweep edge keeps each syllable's pace
+  (`BloomMotion.pacedShare`), and the renderer draws each letter with the phone's flame swell.
+- **Static lyrics open as a scrolling text page** instead of a dead-end notice; the frame loop
+  steps no word poses for them and skips the whole-song measurement.
+- **Sync nudge in the transport** (−/+ 50 ms lyric delay) while synced lyrics show, and **tap a
+  line to seek** without browsing first (the song's own line still opens the transport).
+
+### 3.10 Second pass (same sitting)
+
+- **Held words swell letter by letter**, the phone's signature: letter times on the wire (codec
+  v2), per-letter measurement in the layout, and a per-letter draw with the phone's flame
+  swell; the fill keeps each syllable's pace via `pacedShare`.
+- **The scroll into a line is timed by the room before that line**, as the phone's
+  `BloomMotion.scroll` does — the watch measured the gap before the line being sung, one line off.
+- **Duet lines lean to their side** of the column (12%), as the phone's duet columns do, on the
+  synced screen and the static page.
+- **Tile play/pause button** (via a manifest activity-alias, since tile launch actions can't set an
+  intent action) and **complication monochromatic + ranged (progress) variants**, all four types
+  advertised in the manifest.
+- **Now page shows the clock's health** (measured ping RTT vs wall-clock fallback).
+- Cleanup: dead `lastClockSeq`/`RESUME_AFTER_MS`/`near` removed; one HELLO per app open.
+
+### 3.11 Third pass
+
+- **Ongoing activity** while the app is open and a song plays (watch face lists the app; removed on
+  stop; POST_NOTIFICATIONS asked on open).
+- **TalkBack reads the sung line** as a content description, updated only on line change; static
+  lyrics announce the whole song.
+- **Transport auto-close restarts on a touch** (scrub, buttons, sync nudge) instead of closing
+  mid-interaction.
+- **Font setting** on the watch: Bundled (Spicy) or System typeface, preview included.
+- Fix: per-letter draw keeps each letter's row offset for wrapped held words.
+
+### 3.13 Fifth pass
+
+- **Perf:** no words are posed and the lyrics canvas draws nothing while the transport covers the
+  lyrics (only the ring and seconds tick); the backdrop isn't redrawn when its motion setting is
+  off. Both verified by the build and the frame-loop structure; frame times need the device.
+- **"Open on the phone"** button on the watch's Settings → Phone, wiring the previously dead
+  `OPEN_ON_PHONE` command to launching the phone's lyrics screen.
+
+### 3.14 Sixth pass
+
+- **Held words swell on real songs too:** the bridge now synthesizes letter times for words the
+  source timed as whole words, mirroring the phone's `LetterSynthesizer` Bloom rules (held ≥ 1 s,
+  2–7 graphemes, not RTL, never background; window +21/−40 ms), so word-synced lyrics get the
+  letter-by-letter swell without syllable timing. `HeldWordLetters` in `:app`, 9 unit tests.
+- **Translation can replace the line** on the watch (Off / Under / Replace), like the phone: the
+  translation is drawn as the line's text, timed as a whole, in the synced and static pages.
+- **Sideways swipe on the lyrics page dismisses the app** (the pager's first page has no page
+  before it); vertical drags keep browsing/scrolling, and the swipe is off with the transport
+  open or in ambient.
+- Settings → Now shows the songwriters under the lyrics credit ("Written by: …"), matching the
+  phone's footer.
+- **Tile/complication refresh on play state change:** the clock arrives as a message and never
+  triggered a rebuild, so pausing on the phone left the tile's play/pause button stale. A
+  play/pause flip or new song key now rebuilds both, and every 15th clock tick while playing lets
+  the complication's progress ring creep forward.
+- Full CI check green after all of it: `assembleDebug testDebugUnitTest :core:test
+  :wearproto:test :wear:assembleDebug :wear:lintDebug lintDebug` — 903 tests, 0 failures.
+
+### 3.15 Eighth pass (perf and freshness)
+
+- **Perf:** the phone encodes the clock once per tick instead of twice; motion-off poses cull rows
+  far from the song like Bloom's (with a test); the lyrics canvas reuses its row-centre buffer
+  across frames instead of allocating one per frame.
+- **Freshness:** the tile and complication rebuild when play/pause flips (previously stale until
+  the next song), and every 15th clock tick while playing so the progress ring creeps.
+- Full CI check green again: 904 tests, 0 failures.
+
+### 3.16 Ninth pass (consistency of what each surface shows)
+
+- **Every surface shows the same text under Replace:** the settings preview, the tile, the
+  complication, the ambient line and the TalkBack announcement of the static page all follow the
+  watch's translation mode (and the preview also follows romanization-Replace).
+- **Held-word synthesis matches the phone's junctions:** glued parts no longer merge across a
+  hyphen/dash/slash or unspaced script (`startsNewWord` rule), with tests.
+- **One `WearLine.displayText`** (in `:wearproto`, 7 tests) decides what every non-canvas surface
+  shows — static page, ambient line, TalkBack announcement, tile, complication — so Replace modes
+  behave identically everywhere and word spacing matches the lyrics layout.
+- Test for the timeline's background grouping edges (a background line before the first lead joins
+  it; an unmatched group joins the last).
+- Final full CI check of the pass: 914 tests, 0 failures; `:wear:assembleDebug`, both lint tasks
+  and both APKs build clean.
+
+### 3.17 Tenth pass (resume)
+
+- **Fix:** swipe-dismiss fires only on *rightward* swipes — leftward on the first page is the
+  pager's gesture to the song page and could have closed the app mid-swipe.
+- **Demo** has translations on more lines, the held word included, so translation Replace is
+  visible mid-song in debug builds.
+- **Delight:** a soft `SegmentTick` as each line is reached while playing (off with Haptics);
+  ambient stays silent. `:wear:assembleProfile` and `:wear:assembleRelease` re-verified clean.
+
+### 3.12 Fourth pass
+
+- **No-timing demo** (`DEMO_STATIC` / "Demo, no timing" button) with a romanization and a
+  translation on one line, so the static page can be looked at without a phone.
+- Verified `:wear:assembleRelease` and `assembleRelease` (R8) build clean with the new
+  `wear-ongoing` dependency; CI's exact check command passes locally.
+- Fix: "Getting the lyrics" notice wins over the no-timing one on a payload mismatch; dropped a
+  per-clock-message debug log; README's watch section lists the current feature set.
 
 ---
 
@@ -277,23 +388,34 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
 
 ### P2 — finish the motion fidelity
 
-- [ ] **Letter-by-letter swell for held words.** The phone's signature: a word sung in syllables
-      swells letter by letter, pushing its neighbours. `BloomMotion` already computes it; the
-      layout needs per-letter measurement for held words, and the renderer a per-letter draw path.
-- [ ] Bloom's `reach`/gap rules at row ends (partly ported; check against the phone on real songs).
-- [ ] The dots' breath and exit (ported; verify against the phone).
-- [ ] Spring style against the phone's springs (frequency/damping), once seen on a device.
+- [x] **Letter-by-letter swell for held words.** Letter times travel the wire (codec v2), held
+      words are measured per letter, and the renderer draws each letter with the phone's flame
+      swell — fill at its syllable's pace, swell, sideways push, glow. Words without letter times
+      draw whole, as before.
+- [x] Bloom's `reach`/gap rules at row ends (checked against the phone's: identical), plus the
+      gaps found on the way — the 33.5 ms `POSITION_SHIFT_MS` behind the song's clock, the
+      line-synced line lit whole with its 300/400 ms tone, and the dots' leaving fade — now ported.
+- [x] The dots' breath and exit (ported; breath/exit math identical to the phone's).
+- [x] Spring style against the phone's springs (frequency/damping identical to the phone's;
+      layout gap now Spring's tighter 0.6 em, not Bloom's 0.8).
 
 ### P3 — the watch experience around the lyrics
 
-- [ ] Ongoing activity so the app is one tap from the watch face while music plays.
-- [ ] Tile: play/pause action, cover, and a fresher current line (refresh on song change today).
-- [ ] Complication: monochromatic + ranged (progress) variants.
-- [ ] Swipe-to-dismiss from the lyrics page (currently the pager owns horizontal swipes).
-- [ ] Seek by tapping a line **without** browsing first (guard against accidental seeks).
-- [ ] Lyrics for **static** lyrics (no timing): a scrolling text page.
-- [ ] Language/translation controls on the watch (only the mode is exposed today).
-- [ ] A "sync nudge" control while the lyrics are on screen (delay is buried in settings).
+- [x] Ongoing activity while the app is open and a song plays: the watch face lists the app, one
+      tap returns to the lyrics. Removed on stop, since the phone goes quiet then.
+- [x] Tile: play/pause action (a button that launches a toggle alias into the app; cover isn't
+      possible — tile resources only take bundled resource ids), and a fresher current line
+      (refresh on song change today).
+- [x] Complication: monochromatic (the app's mark) and ranged (song progress) variants, advertised
+      in the manifest alongside the text types.
+- [x] Swipe-to-dismiss from the lyrics page (a sideways swipe on the first page, where the pager has no page before it).
+- [x] Seek by tapping a line **without** browsing first — a tap on a line that isn't the one
+      being sung seeks there; the song's own line still opens the transport.
+- [x] Lyrics for **static** lyrics (no timing): a scrolling text page (crown/drag), no word
+      poses stepped and no whole-song measurement for them.
+- [x] Translation mode on the watch: Off / Under / Replace (Replace draws the translation, timed as a whole).
+- [x] A "sync nudge" while the lyrics are on screen: −/+ 50 ms in the transport under the meta
+      line, live on the watch's clock.
 
 ### P4 — release
 
@@ -302,12 +424,13 @@ The one case the current design can't serve: Spotify for Wear OS playing *on the
 - [ ] Release signing: one keystore for both APKs (the Data Layer requires the same signature).
 - [ ] A release CI job producing both APKs, versioned together.
 - [ ] Play Store listing for the watch app (Wear OS, phone app required).
-- [ ] Attribution: the credit line is in the lyrics' data; show it in a settings "About".
+- [x] Attribution: the credit line (provider, uploader/maker, songwriters) shows under Settings → Now.
 - [ ] Rotate any key that was ever pasted into a chat; use `sl_pk_` publishable keys only.
 
 ### Backlog (not scheduled)
 
-- Fonts: the phone offers a custom lyrics font; the watch bundles one family.
+- Fonts: the phone offers a custom lyrics font; the watch now offers Bundled/System (a custom
+  font file would have to travel the wire as an asset).
 - RTL and complex scripts on the watch.
 - Multi-language romanization policy per script.
 - Phone-side preview of what the watch will show.

@@ -20,6 +20,7 @@ import com.tx24.spicyplayer.wear.proto.WearCommand
 import com.tx24.spicyplayer.wear.proto.WearCommandType
 import com.tx24.spicyplayer.wear.proto.WearCredit
 import com.tx24.spicyplayer.wear.proto.WearLine
+import com.tx24.spicyplayer.wear.proto.WearLetter
 import com.tx24.spicyplayer.wear.proto.WearLyrics
 import com.tx24.spicyplayer.wear.proto.WearPaths
 import com.tx24.spicyplayer.wear.proto.WearStatus
@@ -191,6 +192,9 @@ internal object WearBridge : WatchFeed {
             WearCommandType.NEXT -> feed.onCommand("next", 0L)
             WearCommandType.PREVIOUS -> feed.onCommand("previous", 0L)
             WearCommandType.SEEK -> feed.onCommand("seek", command.arg)
+            WearCommandType.VOLUME_UP -> feed.onCommand("volumeUp", 0L)
+            WearCommandType.VOLUME_DOWN -> feed.onCommand("volumeDown", 0L)
+            WearCommandType.OPEN_ON_PHONE -> feed.onCommand("openOnPhone", 0L)
             else -> Unit
         }
     }
@@ -284,8 +288,8 @@ internal object WearBridge : WatchFeed {
     }
 
     private fun writeClock(clock: WearClock) {
-        if (open) sendMessage(WearPaths.CLOCK, WearCodec.encodeClock(clock))
         val bytes = WearCodec.encodeClock(clock)
+        if (open) sendMessage(WearPaths.CLOCK, bytes)
         sendData(WearPaths.CLOCK) { it.putByteArray(WearPaths.KEY_PAYLOAD, bytes) }
     }
 
@@ -334,11 +338,18 @@ internal object WearBridge : WatchFeed {
     private fun watchLines(lines: List<TimedLine>): List<WearLine> = lines
         .filter { it.role != LineRole.INTERLUDE }
         .map { line ->
+            val held = HeldWordLetters.forWords(line.words, line.role == LineRole.BACKGROUND)
             WearLine(
                 startMs = line.startMs,
                 endMs = line.endMs,
-                words = line.words.map { word ->
-                    WearWord(word.text, word.startMs, word.endMs, word.attached, word.romanized)
+                words = line.words.mapIndexed { index, word ->
+                    WearWord(
+                        word.text, word.startMs, word.endMs, word.attached, word.romanized,
+                        // A word sung in syllables carries its letters' own times, so the watch's
+                        // fill can keep their pace; a long held word gets them synthesized below.
+                        letters = (word.letters.ifEmpty { held[index] })
+                            .map { WearLetter(it.char, it.startMs, it.endMs) },
+                    )
                 },
                 background = line.role == LineRole.BACKGROUND,
                 groupId = line.groupId ?: -1,

@@ -1,5 +1,7 @@
 package com.tx24.spicyplayer.wear.anim
 
+import com.tx24.spicyplayer.lyrics.spicy.animation.BloomMotion
+
 import kotlin.math.abs
 
 /**

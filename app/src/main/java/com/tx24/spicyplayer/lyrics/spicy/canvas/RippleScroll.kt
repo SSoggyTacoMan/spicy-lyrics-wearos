@@ -80,7 +80,7 @@ internal class RippleScroll {
             if (userScrolling) { row.goal = to; row.wait = 0f }
             if (row.dur > 0f) {
                 val u = ((clock - row.at) / row.dur).coerceIn(0f, 1f)
-                row.p = row.from + (row.goal - row.from) * BloomMotion.SCROLL_EASE.transform(u)
+                row.p = row.from + (row.goal - row.from) * BloomMotion.SCROLL_EASE.at(u)
                 if (u >= 1f && row.goal == to) { row.p = to; row.dur = 0f } else active = true
                 return@forEach
             }

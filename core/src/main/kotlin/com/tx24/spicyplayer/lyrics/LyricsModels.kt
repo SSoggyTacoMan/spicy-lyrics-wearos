@@ -1,5 +1,12 @@
 package com.tx24.spicyplayer.lyrics
 
+/** One letter of a word sung in syllables, with its own time (from TTML word timing). */
+data class TimedLetter(
+    val char: String,
+    val startMs: Long,
+    val endMs: Long,
+)
+
 data class TimedWord(
     val text: String,
     val startMs: Long,
@@ -7,6 +14,8 @@ data class TimedWord(
     val attached: Boolean,
     /** Source-supplied romanization (TTML); on-device romanization fills gaps later. */
     val romanized: String? = null,
+    /** The word's letters and their own times, when it is sung syllable by syllable. */
+    val letters: List<TimedLetter> = emptyList(),
 )
 
 data class TimedLine(

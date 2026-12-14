@@ -101,6 +101,12 @@ internal fun WatchContent() {
             color = SpicyColors.TextSecondary,
         )
         Text(
+            text = "The wire format is versioned too: an older watch app won't read a newer phone's lyrics " +
+                "(it keeps showing the last ones it could read), so update both halves together.",
+            style = SpicyType.Caption,
+            color = SpicyColors.TextSecondary,
+        )
+        Text(
             text = "The watch follows the phone's media session. Spotify on the phone, including Spotify Connect, " +
                 "works; music played offline on the watch itself does not reach the phone, so there is no song " +
                 "for the watch to follow.",

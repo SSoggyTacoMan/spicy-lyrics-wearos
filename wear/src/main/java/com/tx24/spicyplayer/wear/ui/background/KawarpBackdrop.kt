@@ -11,23 +11,24 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalView
@@ -43,18 +44,24 @@ import kotlin.math.sin
  *
  * The phone sends a blurred still of the cover with every song, and the watch runs the phone's own
  * Kawarp shader on it where the GPU can (Android 13+): the same domain warp and grading the phone
- * draws, at a watch's size. Older watches get the blurred still itself, drifting slowly rather
- * than a grid of cells pretending to be a shader. With no still at all, the song's colour is built
- * into a few soft fields instead.
+ * draws, at a watch's size. The warp is drawn into a layer a third of the screen and scaled up:
+ * the shader's cost follows its pixels, and at a watch's size the finest warp detail doesn't
+ * survive the upscale anyway. A new song crossfades through the shader's own `uBlend`, so the
+ * change is a melt rather than a cut. Older watches get the blurred still itself, drifting
+ * slowly rather than a grid of cells pretending to be a shader. With no still at all, the song's
+ * colour is built into a few soft fields instead.
  *
- * The lyrics are drawn over it, so it dims itself by the setting and darkens at the rim.
+ * The shade over the picture — the dim, the vignette and the bed under the words — is a layer of
+ * its own that only repaints when the screen changes, not with the warp. The warp's clock comes
+ * from the page's single frame loop ([timeNs]), throttled to 24 fps there.
  */
-/** The background's own frame rate: a shader at sixty is most of a watch's GPU budget. */
-private const val BACKGROUND_FRAME_NS = 1_000_000_000L / 24
-
 /** How dark the bed under the words goes, and where it is centred, as a share of the height. */
 private const val TEXT_BED = 0.34f
 private const val TEXT_BED_Y = 0.46f
+/** The warp layer's size as a share of the screen: the shader's cost follows its pixels. */
+private const val WARP_LAYER = 1f / 3f
+/** A song change's crossfade, in milliseconds. */
+private const val CROSSFADE_MS = 700L
 
 @Composable
 internal fun SongBackdrop(
@@ -64,57 +71,75 @@ internal fun SongBackdrop(
     accent: Color,
     motion: Boolean,
     dim: Float,
+    /** The page's frame clock, in nanoseconds; read in the draw block so only this canvas redraws. */
+    timeNs: () -> Long,
     modifier: Modifier = Modifier,
 ) {
-    var time by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(motion) {
-        if (!motion) return@LaunchedEffect
-        // The warp is slow, so twenty-four redraws a second look the same as sixty and leave the
-        // frame budget to the words.
-        var last = 0L
-        while (true) {
-            withFrameNanos { nanos ->
-                if (last == 0L || nanos - last >= BACKGROUND_FRAME_NS) {
-                    last = nanos
-                    time = nanos
-                }
-            }
-        }
+    // RuntimeShader needs Android 13+; on older watches the blurred still is drawn instead.
+    val renderer = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) KawarpRenderer() else null
     }
-    val renderer = remember { KawarpRenderer() }
     val still = if (style == BackgroundStyle.Kawarp) backdrop ?: cover else null
     // A software canvas (an emulator without a GPU, a screenshot) can't run a RuntimeShader.
     val hardware = LocalView.current.isHardwareAccelerated
-    val paint = remember(style, still, hardware) {
+    // The song before this one, while the crossfade runs through the shader's uBlend.
+    var previous by remember { mutableStateOf<ImageBitmap?>(null) }
+    var blendStartNs by remember { mutableLongStateOf(0L) }
+    OnChange(still) { old ->
+        val oldImage = old as? ImageBitmap
+        if (oldImage != null && still != null && oldImage !== still) {
+            previous = oldImage
+            blendStartNs = timeNs()
+        } else if (still == null) {
+            previous = null
+        }
+    }
+    val paint = remember(style, still, previous, hardware) {
         if (style == BackgroundStyle.Kawarp && still != null && hardware &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         ) {
-            runCatching { kawarpPaint(still) }.getOrNull()
+            // texCur is what shows at uBlend 0, texNext at 1: the old song melts into the new.
+            runCatching { kawarpPaint(previous ?: still, still) }.getOrNull()
         } else null
     }
     // Two layers: the picture, which moves, and the shade over it, which doesn't. Drawn in one
     // canvas the shade would be four full-screen passes every background frame for nothing.
     Box(modifier) {
-        Canvas(Modifier.fillMaxSize()) {
+        // The warp renders into a third-size layer and is scaled up: a third of the pixels, all of
+        // the motion. (A graphicsLayer's buffer is the composable's own size, scaled on draw.)
+        Canvas(
+            Modifier
+                .fillMaxSize(WARP_LAYER)
+                .graphicsLayer {
+                    scaleX = 1f / WARP_LAYER
+                    scaleY = 1f / WARP_LAYER
+                    transformOrigin = TransformOrigin(0f, 0f)
+                },
+        ) {
             drawRect(WearColors.Background)
-            val seconds = if (motion) time / 1_000_000_000f else 0f
+            val nanos = timeNs()
+            val seconds = if (motion) nanos / 1_000_000_000f else 0f
             when (style) {
-            BackgroundStyle.Kawarp -> {
-                // A still background is a still: no shader work, no battery, when the motion
-                // setting is off.
-                val warped = motion && paint != null && renderer.draw(this, paint, seconds, motion = true)
-                when {
-                    warped -> Unit
-                    still != null -> drawHeldStill(still, seconds, motion, zoom = 1.12f, turn = 1.2f)
-                    else -> drawColourField(accent, seconds)
+                BackgroundStyle.Kawarp -> {
+                    // A still background is a still: no shader work, no battery, when the motion
+                    // setting is off.
+                    val p = paint
+                    val blend = if (previous != null) ((nanos - blendStartNs) / (CROSSFADE_MS * 1_000_000f)).coerceIn(0f, 1f) else 0f
+                    val warped = motion && p != null &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        renderer?.draw(this, p, seconds, blend, motion = true) == true
+                    when {
+                        warped -> Unit
+                        still != null -> drawHeldStill(still, seconds, motion, zoom = 1.12f, turn = 1.2f)
+                        else -> drawColourField(accent, seconds)
+                    }
                 }
-            }
-            BackgroundStyle.Cover -> {
-                if (cover != null) drawHeldStill(cover, seconds, motion, zoom = 1.16f, turn = 1.8f)
-                else drawColourField(accent, seconds)
-            }
-            BackgroundStyle.Song -> drawColourField(accent, seconds)
-            BackgroundStyle.Black -> return@Canvas
+                BackgroundStyle.Cover -> {
+                    if (cover != null) drawHeldStill(cover, seconds, motion, zoom = 1.16f, turn = 1.8f)
+                    else drawColourField(accent, seconds)
+                }
+                BackgroundStyle.Song -> drawColourField(accent, seconds)
+                BackgroundStyle.Black -> return@Canvas
             }
         }
         if (style == BackgroundStyle.Black) return@Box
@@ -135,22 +160,32 @@ internal fun SongBackdrop(
     }
 }
 
+/** Runs [block] when [value] changes, with the old value: for the crossfade's previous texture. */
+@Composable
+private fun OnChange(value: Any?, block: (old: Any?) -> Unit) {
+    val previous = remember { mutableStateOf<Any?>(null) }
+    androidx.compose.runtime.LaunchedEffect(value) {
+        block(previous.value)
+        previous.value = value
+    }
+}
+
 /**
- * The phone's blurred texture through its own shader. It draws straight into the screen's canvas:
- * a RuntimeShader needs the GPU, and an offscreen bitmap is a software canvas, so there is nothing
- * to gain by pretending to draw it at half size. If the canvas refuses a shader (an emulator with
- * software rendering), the caller draws the blurred still instead, once.
+ * The phone's blurred texture through its own shader. It draws into whatever canvas it's given:
+ * a RuntimeShader needs the GPU. If the canvas refuses a shader (an emulator with software
+ * rendering), the caller draws the blurred still instead, once.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class KawarpRenderer {
     private var failed = false
 
-    fun draw(scope: DrawScope, paint: Paint, seconds: Float, motion: Boolean): Boolean {
+    fun draw(scope: DrawScope, paint: Paint, seconds: Float, blend: Float, motion: Boolean): Boolean {
         if (failed) return false
         return runCatching {
             val shader = paint.shader as RuntimeShader
             shader.setFloatUniform("uResolution", scope.size.width, scope.size.height)
             shader.setFloatUniform("uTime", WARP_START_SECONDS + if (motion) seconds * WARP_SPEED else 0f)
+            shader.setFloatUniform("uBlend", blend)
             scope.drawIntoCanvas { it.nativeCanvas.drawPaint(paint) }
             true
         }.getOrElse {
@@ -162,9 +197,8 @@ private class KawarpRenderer {
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun kawarpPaint(image: ImageBitmap): Paint {
-    val bitmap = image.asAndroidBitmap()
-    val texture = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+private fun kawarpPaint(current: ImageBitmap, next: ImageBitmap): Paint {
+    fun texture(image: ImageBitmap) = BitmapShader(image.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
         filterMode = BitmapShader.FILTER_MODE_LINEAR
     }
     val shader = RuntimeShader(KAWARP_AGSL).apply {
@@ -173,8 +207,8 @@ private fun kawarpPaint(image: ImageBitmap): Paint {
         setFloatUniform("uSaturation", WARP_SATURATION)
         setFloatUniform("uDithering", 0.006f)
         setFloatUniform("uScale", 1f)
-        setInputShader("texCur", texture)
-        setInputShader("texNext", texture)
+        setInputShader("texCur", texture(current))
+        setInputShader("texNext", texture(next))
     }
     return Paint().apply {
         this.shader = shader

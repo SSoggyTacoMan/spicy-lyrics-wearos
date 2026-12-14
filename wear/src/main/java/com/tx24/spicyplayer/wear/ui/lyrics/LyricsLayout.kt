@@ -7,9 +7,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
@@ -23,7 +23,6 @@ import com.tx24.spicyplayer.wear.settings.Alignment
 import com.tx24.spicyplayer.wear.settings.LineSpacing
 import com.tx24.spicyplayer.wear.settings.RomanizationMode
 import com.tx24.spicyplayer.wear.settings.TranslationMode
-import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
 
 /**
  * The lyrics as the watch draws them: every line measured once for the size and width it's drawn
@@ -36,7 +35,8 @@ import com.tx24.spicyplayer.wear.ui.theme.LyricsFont
 internal class LyricsLayout(
     val timeline: WearTimeline,
     private val measurer: TextMeasurer,
-    private val widthPx: Int,
+    /** The column's width in px, which the canvas centres on the screen. */
+    val columnPx: Int,
     fontSize: TextUnit,
     romanization: RomanizationMode,
     translation: TranslationMode,
@@ -44,6 +44,10 @@ internal class LyricsLayout(
     private val alignment: Alignment,
     private val density: Density,
     lineSpacing: LineSpacing,
+    /** The room under a line, in em of the text size: Bloom's gap, or Spring's tighter one. */
+    private val gapEm: Float,
+    /** The typeface the lyrics are drawn in. */
+    private val fontFamily: FontFamily,
     private val interludeDots: Boolean,
 ) {
     sealed interface Row {
@@ -64,13 +68,28 @@ internal class LyricsLayout(
         val layout: TextLayoutResult,
         /** Where the word starts in the line's text, for the wrapped row it sits on. */
         val startOffset: Int,
+        /**
+         * The word's letters measured on their own, for a held word sung in syllables to swell
+         * letter by letter. [Letter.x] is the letter's place in the word's own layout, so the
+         * letters keep the positions the whole-word layout gave them.
+         */
+        val letters: List<Letter> = emptyList(),
+    )
+
+    /** One letter of a held word: measured on its own, at its place in the word's layout. */
+    class Letter(
+        val layout: TextLayoutResult,
+        /** The letter's box in the word's own layout: a long word can wrap, so the top matters too. */
+        val x: Float,
+        val y: Float,
+        val w: Float,
     )
 
     /** A line of sung text: its drawn text, its words and what hangs under it. */
     class Line(
         val lit: TextLayoutResult,
-        /** The same line squeezed to one row, for the dim lines around the song. */
-        val compact: TextLayoutResult,
+        /** The line as one string of text, for the screen reader. */
+        val text: String,
         val words: List<Word>,
         override val startMs: Long,
         val endMs: Long,
@@ -114,7 +133,7 @@ internal class LyricsLayout(
         }
         val lead = TextStyle(
             fontSize = fontSize,
-            fontFamily = LyricsFont,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.Bold,
             textAlign = textAlign,
             lineHeight = fontSize * LINE_HEIGHT,
@@ -123,16 +142,16 @@ internal class LyricsLayout(
         val backing = lead.copy(fontSize = fontSize * BACKGROUND_SCALE, fontWeight = FontWeight.SemiBold)
         val under = TextStyle(
             fontSize = fontSize * UNDER_SCALE,
-            fontFamily = LyricsFont,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.Medium,
             textAlign = textAlign,
             lineHeight = fontSize * UNDER_SCALE * LINE_HEIGHT,
         )
-        val constraints = Constraints(maxWidth = widthPx)
+        val constraints = Constraints(maxWidth = columnPx)
         val dotStyle = TextStyle(fontSize = fontSize * DOT_SCALE)
         val dotHeight = measurer.measure(AnnotatedString("•"), dotStyle).size.height.toFloat()
         // Room under every line, so the words don't sit on top of each other on a small screen.
-        val rowGap = fontPx * ROW_GAP_EM * lineSpacing.scale
+        val rowGap = fontPx * gapEm * lineSpacing.scale
 
         val built = ArrayList<Row>()
         val anim = ArrayList<AnimLine>()
@@ -198,12 +217,17 @@ internal class LyricsLayout(
         startMs = line.startMs,
         endMs = endMs,
         words = line.words.map { AnimSpan(it.startMs, it.endMs) },
-        lineTimed = line.lineTimed,
+        letters = line.words.map { word -> word.letters.map { AnimSpan(it.startMs, it.endMs) } },
+        // A line drawn as its translation is timed as a whole, whatever the wire said.
+        lineTimed = painted.lineTimed,
         background = line.background,
         geometry = painted.words.mapIndexed { index, word ->
             val wordRow = painted.lit.getLineForOffset(word.startOffset)
             val previousRow = painted.words.getOrNull(index - 1)?.let { painted.lit.getLineForOffset(it.startOffset) }
             val nextRow = painted.words.getOrNull(index + 1)?.let { painted.lit.getLineForOffset(it.startOffset) }
+            // The letters' own boxes, for the fill to keep their pace and the swell to draw
+            // per letter — only when the word is drawn as its own text, not swapped for its
+            // romanization.
             AnimWordGeometry(
                 x = word.box.left,
                 width = word.box.width,
@@ -211,9 +235,44 @@ internal class LyricsLayout(
                 rowStart = previousRow == null || previousRow != wordRow,
                 rowEnd = nextRow == null || nextRow != wordRow,
                 letters = word.layout.layoutInput.text.text.count { it.isLetterOrDigit() },
+                letterX = FloatArray(word.letters.size) { word.letters[it].x },
+                letterW = FloatArray(word.letters.size) { word.letters[it].w },
             )
         },
     )
+
+    /**
+     * Each sung letter measured on its own, with its box in the word's own layout, when the source
+     * word carries letter times and is drawn as its own text. Empty when there are none, which
+     * makes the fill and the swell fall back to the whole word.
+     */
+    private fun letterLayouts(
+        source: WearWord?,
+        part: String,
+        wordLayout: TextLayoutResult,
+        measurer: TextMeasurer,
+        style: TextStyle,
+    ): List<Letter> {
+        val letters = source?.letters.orEmpty()
+        if (letters.size < 2 || source == null || part != source.text) return emptyList()
+        if (letters.sumOf { it.char.length } != part.length) return emptyList()
+        val out = ArrayList<Letter>(letters.size)
+        var offset = 0
+        for (letter in letters) {
+            val from = offset.coerceAtMost(part.length - 1)
+            val to = (offset + letter.char.length).coerceAtMost(part.length)
+            val box = runCatching { wordLayout.getBoundingBox(from) }.getOrNull() ?: return emptyList()
+            val endBox = runCatching { wordLayout.getBoundingBox((to - 1).coerceAtLeast(from)) }.getOrNull()
+            out += Letter(
+                layout = measurer.measure(AnnotatedString(letter.char), style.copy(color = Color.White)),
+                x = box.left,
+                y = box.top,
+                w = ((endBox?.right ?: box.right) - box.left).coerceAtLeast(1f),
+            )
+            offset += letter.char.length
+        }
+        return out
+    }
 
     private fun line(
         line: WearLine,
@@ -227,18 +286,25 @@ internal class LyricsLayout(
         val spans = ArrayList<Pair<Int, Pair<Int, Int>>>()
         var last: Char? = null
         val replaceWithRomanized = romanization == RomanizationMode.Replace
+        // Replace mode draws the translation instead of the words: it has no word timing of its
+        // own, so the line is timed as a whole, like the phone's Replace.
+        val replaceWithTranslation = translation == TranslationMode.Replace && !line.translation.isNullOrBlank()
         val text = buildAnnotatedString {
-            line.words.forEachIndexed { index, word ->
-                val part = when {
-                    replaceWithRomanized -> word.romanized?.takeIf { it.isNotBlank() } ?: word.text
-                    else -> word.text.ifEmpty { word.romanized.orEmpty() }
+            if (replaceWithTranslation) {
+                append(line.translation)
+            } else {
+                line.words.forEachIndexed { index, word ->
+                    val part = when {
+                        replaceWithRomanized -> word.romanized?.takeIf { it.isNotBlank() } ?: word.text
+                        else -> word.text.ifEmpty { word.romanized.orEmpty() }
+                    }
+                    if (part.isEmpty()) return@forEachIndexed
+                    if (length > 0 && !word.attached && last?.isWhitespace() != true && !part.first().isWhitespace()) append(' ')
+                    val first = length
+                    append(part)
+                    last = part.last()
+                    spans += index to (first to length)
                 }
-                if (part.isEmpty()) return@forEachIndexed
-                if (length > 0 && !word.attached && last?.isWhitespace() != true && !part.first().isWhitespace()) append(' ')
-                val first = length
-                append(part)
-                last = part.last()
-                spans += index to (first to length)
             }
         }
         if (text.isEmpty()) return null
@@ -258,26 +324,20 @@ internal class LyricsLayout(
             fontSize = underStyle.fontSize * factor,
             lineHeight = underStyle.lineHeight * factor,
         )
-        // The lines around the song are one row: a whole wrapped line each either side is a page.
-        val compact = measurer.measure(
-            text,
-            style.copy(color = Color.White),
-            constraints = constraints,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 1,
-        )
         val words = spans.mapNotNull { (index, range) ->
             val box = boxOf(lit, range.first, range.second) ?: return@mapNotNull null
             val part = text.text.substring(range.first, range.second)
+            val wordLayout = measurer.measure(AnnotatedString(part), style.copy(color = Color.White))
             Word(
                 sourceIndex = index,
                 box = box,
-                layout = measurer.measure(AnnotatedString(part), style.copy(color = Color.White)),
+                layout = wordLayout,
                 startOffset = range.first,
+                letters = letterLayouts(line.words.getOrNull(index), part, wordLayout, measurer, style),
             )
         }
         val below = ArrayList<TextLayoutResult>()
-        if (romanization == RomanizationMode.Under && line.words.any { !it.romanized.isNullOrBlank() }) {
+        if (!replaceWithTranslation && romanization == RomanizationMode.Under && line.words.any { !it.romanized.isNullOrBlank() }) {
             below += measurer.measure(
                 AnnotatedString(romanized(line.words)),
                 shrunk.copy(color = Color.White.copy(alpha = UNDER_ROMANIZATION_ALPHA)),
@@ -294,12 +354,12 @@ internal class LyricsLayout(
         }
         return Line(
             lit = lit,
-            compact = compact,
+            text = text.toString(),
             words = words,
             startMs = line.startMs,
             endMs = line.endMs,
             opposite = line.opposite,
-            lineTimed = line.lineTimed,
+            lineTimed = line.lineTimed || replaceWithTranslation,
             background = line.background,
             under = below,
             fontSizePx = with(density) { style.fontSize.toPx() },
@@ -324,8 +384,6 @@ internal class LyricsLayout(
         const val UNDER_GAP_PX = 6f
         /** How tall a wrapped text row is, as a share of the text size: tighter than the font's own. */
         const val LINE_HEIGHT = 1.12f
-        /** Room under a line, as a share of the text size, before the next one. */
-        const val ROW_GAP_EM = 0.8f
         /** Rows a line may wrap to before it's drawn a size down. */
         const val MAX_ROWS = 2
         /** Each step down for a line too long for [MAX_ROWS], and how many steps there are. */

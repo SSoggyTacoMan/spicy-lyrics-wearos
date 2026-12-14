@@ -11,6 +11,7 @@ import android.graphics.Shader
 import com.tx24.spicyplayer.wear.proto.WearClock
 import com.tx24.spicyplayer.wear.proto.WearCredit
 import com.tx24.spicyplayer.wear.proto.WearLine
+import com.tx24.spicyplayer.wear.proto.WearLetter
 import com.tx24.spicyplayer.wear.proto.WearLyrics
 import com.tx24.spicyplayer.wear.proto.WearStatus
 import com.tx24.spicyplayer.wear.proto.WearSyncType
@@ -24,7 +25,7 @@ import com.tx24.spicyplayer.wear.proto.WearWord
 internal object Demo {
     private const val SONG = "Midnight City (Demo)"
 
-    private data class Spec(val startMs: Long, val text: String, val background: String? = null, val opposite: Boolean = false)
+    private data class Spec(val startMs: Long, val text: String, val background: String? = null, val opposite: Boolean = false, val translation: String? = null)
 
     private val specs = listOf(
         Spec(2_400, "Waiting in a car, waiting for a ride in the dark"),
@@ -32,14 +33,14 @@ internal object Demo {
         Spec(10_600, "Waiting in a car, waiting for a ride in the dark"),
         Spec(15_400, "Drinking in the lights, the shadows start to bite"),
         Spec(19_200, "Midnight city", background = "(the city, the city)", opposite = true),
-        Spec(24_000, "Where the streets all seem to glow"),
+        Spec(24_000, "Where the streets all seem to glow", translation = "Où les rues semblent briller"),
         Spec(29_500, "I've been waiting", background = "(ooh, ooh)"),
         Spec(36_000, "for the night to take me home"),
         Spec(42_500, "Midnight city, don't you let me go"),
         Spec(48_000, "Every light a promise, every promise", background = "(hold on)"),
         Spec(54_000, "keeps me walking on"),
-        Spec(61_000, "Midni-i-i-ight", opposite = false),
-        Spec(68_000, "City lights are calling out my name"),
+        Spec(61_000, "Midni-i-i-ight", opposite = false, translation = "Mi-nui-i-i-t"),
+        Spec(68_000, "City lights are calling out my name", translation = "Les lumières m'appellent"),
         Spec(74_000, "and I'm still here", background = "(still here, still here)", opposite = true),
     )
 
@@ -79,6 +80,33 @@ internal object Demo {
         canvas.drawCircle(size * 0.22f, size * 0.78f, size * 0.55f, paint)
         return bitmap
     }
+
+    /**
+     * The same words with no timing at all, for looking at the static-lyrics page: every word is
+     * untimed, and one line carries a pronunciation to show the under-line.
+     */
+    fun staticLyrics(track: WearTrack): WearLyrics = WearLyrics(
+        key = track.key,
+        status = WearStatus.READY,
+        type = WearSyncType.STATIC,
+        lines = specs.map { spec ->
+            WearLine(
+                startMs = 0,
+                endMs = 0,
+                words = spec.text.split(' ').filter(String::isNotBlank).mapIndexed { i, word ->
+                    val romanized = if (spec.text.startsWith("Midni")) when (word) {
+                        "Midni-i-i-ight" -> "mid-nai-i-i-t"
+                        else -> null
+                    } else null
+                    WearWord(word, 0, 0, attached = false, romanized = romanized)
+                },
+                background = false,
+                opposite = spec.opposite,
+                translation = spec.translation ?: if (spec.text.startsWith("Midnight city")) "La ville de minuit" else null,
+            )
+        },
+        credit = WearCredit(provider = "Spicy Lyrics", source = "Spicy Lyrics", maker = "demo", uploader = "demo"),
+    )
 
     fun track(): WearTrack = WearTrack(
         key = "demo\u001fspicy lyrics",
@@ -125,7 +153,16 @@ internal object Demo {
             val length = slot * 0.86f
             val held = !background && wordIndex == words.size / 2 && words.size > 3
             val wordEnd = at + (if (held) length * 1.5f else length).toLong()
-            WearWord(word, at, wordEnd, attached = false).also { at = wordEnd + (slot * 0.14f).toLong() }
+            // The held word is sung syllable by syllable: each letter takes its share of the word.
+            val letters = if (held && word.length > 2) {
+                val each = (wordEnd - at).coerceAtLeast(1L) / word.length
+                var letterAt = at
+                word.map { ch ->
+                    val end = if (ch == word.last()) wordEnd else letterAt + each
+                    WearLetter(ch.toString(), letterAt, end).also { letterAt = end }
+                }
+            } else emptyList()
+            WearWord(word, at, wordEnd, attached = false, letters = letters).also { at = wordEnd + (slot * 0.14f).toLong() }
         }
         return WearLine(
             startMs = startMs,
@@ -137,18 +174,25 @@ internal object Demo {
         )
     }
 
-    /** Where the demo song is at watch time [nowMs], starting from [originMs]. */
-    fun clock(track: WearTrack, nowMs: Long, originMs: Long): WearClock {
-        val elapsed = (nowMs - originMs).coerceAtLeast(0L) % durationMs
+    /** The demo song's clock at [positionMs], stamped at watch time [nowMs]. */
+    fun clock(track: WearTrack, positionMs: Long, nowMs: Long, playing: Boolean): WearClock {
         return WearClock(
             key = track.key,
-            positionMs = elapsed,
+            positionMs = positionMs.coerceIn(0L, durationMs),
             atPhoneMs = nowMs,
             phoneWallMs = System.currentTimeMillis(),
             speed = 1f,
-            playing = true,
+            playing = playing,
             canSeek = true,
             seq = nowMs,
         )
     }
+
+    /** The first lead line starting after [positionMs], for the transport's next. */
+    fun nextLineAfter(lyrics: WearLyrics?, positionMs: Long): Long? =
+        lyrics?.lines?.filter { !it.background }?.firstOrNull { it.startMs > positionMs }?.startMs
+
+    /** The lead line sung before [positionMs], for the transport's previous. */
+    fun previousLineBefore(lyrics: WearLyrics?, positionMs: Long): Long? =
+        lyrics?.lines?.filter { !it.background }?.lastOrNull { it.startMs < positionMs - 1_000L }?.startMs
 }

@@ -1,5 +1,6 @@
-package com.tx24.spicyplayer.wear.anim
+package com.tx24.spicyplayer.lyrics.spicy.animation
 
+import com.tx24.spicyplayer.lyrics.spicy.models.Line
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -8,17 +9,20 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The Bloom look, worked out from the time alone so a seek lands on the right pose and a dropped
- * frame never leaves a spring behind. Times are milliseconds; lengths are em of the text's own
- * size unless named otherwise.
+ * The Bloom look, worked out from the time alone so a seek lands on the right pose. Times are
+ * milliseconds; lengths are em of the text's own size unless named otherwise.
  *
- * One soft edge runs along the line: everything behind it is lit, everything ahead is dim, and
- * words lift as they start while held ones swell. The phone's Bloom renderer uses this same
- * motion, so the watch can follow it rather than approximating it.
+ * Every line rests at one dim tone and the part being sung lights up behind one soft edge that
+ * runs along the whole line. Words lift on a stiff spring as they start; held words swell letter
+ * by letter. The list follows the song on a timed, staggered scroll.
  */
 object BloomMotion {
     /** The space between two lines, in em of the lyric size. */
     const val GAP_EM = 0.8f
+    /** Spring's line gap: a quarter tighter than Bloom's. */
+    const val SPRING_GAP_EM = GAP_EM * 0.75f
+    /** The lyrics run this much behind the song's clock. */
+    const val POSITION_SHIFT_MS = 33.5
 
     /** The part being sung, and everything else (lines at rest, the part still to come). */
     const val LIT = 0.94f
@@ -26,28 +30,32 @@ object BloomMotion {
     /** Background vocals light up less. */
     const val BACKGROUND_LIT = 0.35f
 
-    /** Lines at rest are this size; the line being sung grows to full size. */
+    /** Lines at rest are this size; the line being sung grows to full size from its bottom leading corner. */
     const val INACTIVE_SCALE = 0.98f
-    const val SCALE_IN_MS = 500L
-    const val SCALE_IN_DELAY_MS = 150L
-    const val SCALE_OUT_MS = 350L
-    const val SCALE_OUT_DELAY_MS = 50L
-    private val SCALE_EASE = BezierEase(0.4f, 0.1f, 0f, 1f)
-
-    /** The scroll into the next line: front-loaded, then a long soft settle. */
-    private val SCROLL_EASE = BezierEase(0.4f, 0.1f, 0f, 1f)
-
-    /** The scroll's curve, for the rows' own ripple. */
-    fun scrollEase(fraction: Float): Float = SCROLL_EASE.at(fraction.coerceIn(0f, 1f))
-    /** The line-grow ease, exposed as a function so its curve type stays private. */
-    fun scaleEase(t: Float): Float = SCALE_EASE.at(t.coerceIn(0f, 1f))
+    const val SCALE_IN_MS = 500
+    const val SCALE_IN_DELAY_MS = 150
+    const val SCALE_OUT_MS = 350
+    const val SCALE_OUT_DELAY_MS = 50
+    val SCALE_EASE = BezierEase(0.4f, 0.1f, 0f, 1f)
 
     /** A finished line dims back to rest a moment after it ends. */
-    const val DIM_MS = 350L
-    const val DIM_DELAY_MS = 250L
-    private val DIM_EASE = BezierEase(0.39f, 0.575f, 0.565f, 1f)
-    /** The line-dim ease. */
+    const val DIM_MS = 350
+    const val DIM_DELAY_MS = 250
+    val DIM_EASE = BezierEase(0.39f, 0.575f, 0.565f, 1f)
+    /** A line-synced line lights up and dims as a whole: up quicker than down. */
+    const val LINE_LIGHT_MS = 300
+    const val LINE_DIM_MS = 400
+    /** The line-synced line's tone ease, as a function of its 0..1 progress. */
+    fun lineToneEase(t: Float): Float = LINE_TONE_EASE.at(t.coerceIn(0f, 1f))
+    /** The line-grow ease, as a function of its 0..1 progress. */
+    fun scaleEase(t: Float): Float = SCALE_EASE.at(t.coerceIn(0f, 1f))
+    /** The line-dim ease, as a function of its 0..1 progress. */
     fun dimEase(t: Float): Float = DIM_EASE.at(t.coerceIn(0f, 1f))
+    /** The scroll's curve, for the rows' own ripple. */
+    fun scrollEase(fraction: Float): Float = SCROLL_EASE.at(fraction.coerceIn(0f, 1f))
+    val LINE_TONE_EASE = BezierEase(0.33f, 0f, 0.2f, 1f)
+
+    // ── The fill ────────────────────────────────────────────────────────────────────────────
 
     /** The width of the fill's soft edge, for words and letters alike. */
     const val FADE_EM = 0.882f
@@ -68,25 +76,15 @@ object BloomMotion {
     }
 
     /** One word on the line's strip: where it starts, how wide its box is (the space after it included). */
-    class Span(
-        val x: Float,
-        val w: Float,
-        val reach: Float,
-        val rowStart: Boolean,
-        val rowEnd: Boolean,
-    )
+    class Span(val x: Float, val w: Float, val reach: Float, val rowStart: Boolean, val rowEnd: Boolean)
 
     /**
      * Where the fill's edge (the middle of the fade) is for each word at [t], in px along the
-     * line laid end to end; negative infinity where no light has reached. [paced] gives a word's
-     * own share of the way across when its letters keep their syllables' pace, else null.
+     * line laid end to end; -infinity where no light has reached. [paced] gives a word's own
+     * share of the way across when its letters keep their syllables' pace, else null.
      */
     fun sweepEdges(
-        spans: Array<Span?>,
-        starts: LongArray,
-        ends: LongArray,
-        fade: Float,
-        t: Double,
+        spans: Array<Span?>, starts: LongArray, ends: LongArray, fade: Float, t: Double,
         paced: (Int) -> Double? = { null },
     ): DoubleArray {
         val edges = DoubleArray(spans.size) { Double.NEGATIVE_INFINITY }
@@ -128,12 +126,35 @@ object BloomMotion {
         return edges
     }
 
+    /**
+     * How far across a merged word the light is (0 to 1) when its letters keep their syllables'
+     * pace: each letter fills over its own time, so a long syllable takes longer to cross.
+     */
+    fun pacedShare(letterStarts: LongArray, letterEnds: LongArray, letterX: FloatArray, letterW: FloatArray, t: Double): Double? {
+        val n = letterStarts.size
+        if (n == 0 || letterX.size != n || letterW.size != n) return null
+        val width = letterX[n - 1] + letterW[n - 1]
+        if (width <= 0f) return null
+        var x = 0.0
+        for (j in 0 until n) {
+            if (t < letterStarts[j]) break
+            val length = letterEnds[j] - letterStarts[j]
+            val filled = if (length > 0) minOf(1.0, (t - letterStarts[j]) / length) else 1.0
+            x = letterX[j] + letterW[j] * filled
+            if (filled < 1) break
+        }
+        return minOf(1.0, x / width)
+    }
+
     /** The fill position of a box at [x], [width] wide, for an [edge]: -50 fully dim, 100 fully lit. */
     fun gradientPosition(edge: Double, x: Float, width: Float, fade: Float): Float {
         if (edge == Double.NEGATIVE_INFINITY) return -50f
         val rest = (width + fade / 2.0 - (edge - x)) / (width + fade)
         return (100.0 - 150.0 * rest).coerceIn(-50.0, 100.0).toFloat()
     }
+
+    /** A split letter's tone for its fill position; its glow dims with it. */
+    fun letterTone(gradient: Float): Float = UNLIT + (LIT - UNLIT) * ((gradient + 50f) / 150f).coerceIn(0f, 1f)
 
     /**
      * The edge of the bright part and the start of the dim part, as shares of a box [width] px
@@ -176,6 +197,8 @@ object BloomMotion {
     private const val MAX_PHASE_MS = 3000.0
     /** The glow's opacity at the top of a swell. */
     const val GLOW_ALPHA = 0.5f
+    /** The glow's blur radius: 0.17em plus one px of the 56px desktop lyrics. */
+    const val GLOW_RADIUS_EM = 0.17f + 1f / 56f
     private val emphasisEase = BezierEase(0.25f, 0.1f, 0.25f, 1f)
     private fun ease(x: Double) = emphasisEase.at(x.coerceIn(0.0, 1.0).toFloat()).toDouble()
 
@@ -197,6 +220,16 @@ object BloomMotion {
         fun y(i: Int) = y.getOrElse(i) { -LIFT_EM * (rest ?: 0) }
         fun glow(i: Int) = glow.getOrElse(i) { 0f }
         fun moving(i: Int) = moving.getOrElse(i) { false }
+
+        /** Letters [from] to [from] + [count]: one syllable's share of a word sung in several. */
+        fun slice(from: Int, count: Int): Flame = if (rest != null) this else Flame(
+            null,
+            scale.copyOfRange(from.coerceAtMost(scale.size), (from + count).coerceAtMost(scale.size)),
+            x.copyOfRange(from.coerceAtMost(x.size), (from + count).coerceAtMost(x.size)),
+            y.copyOfRange(from.coerceAtMost(y.size), (from + count).coerceAtMost(y.size)),
+            glow.copyOfRange(from.coerceAtMost(glow.size), (from + count).coerceAtMost(glow.size)),
+            moving.copyOfRange(from.coerceAtMost(moving.size), (from + count).coerceAtMost(moving.size)),
+        )
     }
 
     private val BEFORE = Flame(0)
@@ -279,6 +312,7 @@ object BloomMotion {
     private val dotExitEase = BezierEase(0.25f, 0f, 1f, 0.2f)
     private val dotBreathEase = BezierEase(0.5f, 0.02f, 0.42f, 0.98f)
 
+    /** When the group starts to leave: [closeMs] is how long before the line's end it closes. */
     private fun exitAt(duration: Long, closeMs: Long) = maxOf(0.0, (duration - closeMs - EXIT_GROW_MS))
 
     /** Dot [index] of [count]'s opacity [elapsed] ms into an interlude [duration] ms long. */
@@ -287,14 +321,14 @@ object BloomMotion {
         val exitAt = exitAt(duration, closeMs)
         val share = (exitAt + EXIT_GROW_MS) / n
         val fill = if (index < n - 1) {
-            dotFillEase.at(((elapsed - index * share) / share).coerceIn(0.0, 1.0).toFloat()).toDouble()
+            dotFillEase.at((elapsed - index * share) / share)
         } else {
             // The last dot gets what's left before the exit, then fills the rest evenly while
             // the group swells.
             val from = index * share
             val room = maxOf(1.0, exitAt - from)
             val reached = minOf(1.0, room / share)
-            if (elapsed < exitAt) reached * dotFillEase.at(((elapsed - from) / room).coerceIn(0.0, 1.0).toFloat()).toDouble()
+            if (elapsed < exitAt) reached * dotFillEase.at((elapsed - from) / room)
             else reached + (1 - reached) * ((elapsed - exitAt) / EXIT_GROW_MS).coerceIn(0.0, 1.0)
         }
         val enter = ((elapsed - index * DOT_ENTER_STAGGER_MS) / DOT_ENTER_MS).coerceIn(0.0, 1.0).let { it * it }
@@ -304,8 +338,8 @@ object BloomMotion {
     /** The dot group's breathing scale (about its middle) and its opacity as it leaves. */
     data class DotGroup(val scale: Float, val opacity: Float)
 
-    private fun breath(x: Double): Double = if (x < 0.5) 1 + BREATH_SCALE * dotBreathEase.at((x * 2).toFloat()).toDouble()
-    else 1 + BREATH_SCALE - BREATH_SCALE * dotBreathEase.at(((x - 0.5) * 2).toFloat()).toDouble()
+    private fun breath(x: Double): Double = if (x < 0.5) 1 + BREATH_SCALE * dotBreathEase.at(x * 2)
+        else 1 + BREATH_SCALE - BREATH_SCALE * dotBreathEase.at((x - 0.5) * 2)
 
     fun dotGroup(elapsed: Double, duration: Long, closeMs: Long = 500): DotGroup {
         val exitAt = exitAt(duration, closeMs)
@@ -323,9 +357,51 @@ object BloomMotion {
                 DotGroup((from + (top - from) * ease((elapsed - exitAt) / EXIT_GROW_MS)).toFloat(), 1f)
             }
             else -> {
-                val x = dotExitEase.at(((elapsed - exitAt - EXIT_GROW_MS) / EXIT_SHRINK_MS).coerceIn(0.0, 1.0).toFloat()).toDouble()
+                val x = dotExitEase.at((elapsed - exitAt - EXIT_GROW_MS) / EXIT_SHRINK_MS)
                 DotGroup((1 + BREATH_SCALE + (EXIT_SCALE - 1 - BREATH_SCALE) * x).toFloat(), (1 - x).toFloat())
             }
         }
     }
+
+    // ── Scroll ──────────────────────────────────────────────────────────────────────────────
+
+    // A move into a line takes longer the more room there is before it: MIN when the line follows
+    // straight on, MAX after a pause. Rows at and above the line go at once; each row below waits
+    // a little longer than the one above it, up to the fourth.
+    private const val SCROLL_MIN_MS = 480
+    private const val SCROLL_MAX_MS = 750
+    private const val SCROLL_GAP_FROM_MS = 200L
+    private const val SCROLL_GAP_TO_MS = 750L
+    val SCROLL_EASE = BezierEase(0.4f, 0.1f, 0f, 1f)
+    private val ROW_DELAYS_MS = intArrayOf(25, 44, 56, 63)
+
+    /** How long the move into the next line takes, and how far ahead of it the scroll may start. */
+    data class Scroll(val ms: Int, val leadMs: Long)
+
+    /** The scroll into the next line after [position], from the room before it. */
+    fun scroll(lines: List<Line>, position: Double): Scroll {
+        val next = lines.indexOfFirst { !it.isBackground && it.startMs > position }
+        if (next < 0) return Scroll(SCROLL_MAX_MS, 0)
+        // Never before the line above, with its background vocals, has finished singing.
+        var prevEnd = Long.MIN_VALUE
+        for (i in next - 1 downTo 0) {
+            val line = lines[i]
+            val end = line.words.maxOfOrNull { it.endMs } ?: line.endMs
+            if (end > prevEnd) prevEnd = end
+            if (!line.isBackground) break
+        }
+        val room = if (prevEnd == Long.MIN_VALUE) Long.MAX_VALUE else lines[next].startMs - prevEnd
+        return scrollFor(room)
+    }
+
+    /** The scroll for [room] ms between the end of one line and the start of the next. */
+    fun scrollFor(room: Long): Scroll {
+        val gap = room.coerceIn(SCROLL_GAP_FROM_MS, SCROLL_GAP_TO_MS)
+        val share = (gap - SCROLL_GAP_FROM_MS).toDouble() / (SCROLL_GAP_TO_MS - SCROLL_GAP_FROM_MS)
+        val ms = Math.round(SCROLL_MIN_MS + (SCROLL_MAX_MS - SCROLL_MIN_MS) * share).toInt()
+        return Scroll(ms, minOf(ms.toLong(), room.coerceAtLeast(0L)))
+    }
+
+    /** How long row [below] rows under the line being scrolled to waits before it moves. */
+    fun rowDelayMs(below: Int): Int = if (below <= 0) 0 else ROW_DELAYS_MS[minOf(below, ROW_DELAYS_MS.size) - 1]
 }

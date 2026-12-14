@@ -18,6 +18,10 @@ import com.tx24.spicyplayer.wear.R
 import com.tx24.spicyplayer.wear.WearActivity
 import com.tx24.spicyplayer.wear.data.WatchRepository
 import com.tx24.spicyplayer.wear.proto.WearTimeline
+import com.tx24.spicyplayer.wear.proto.displayText
+import com.tx24.spicyplayer.wear.settings.RomanizationMode
+import com.tx24.spicyplayer.wear.settings.TranslationMode
+import com.tx24.spicyplayer.wear.settings.WearSettings
 
 /**
  * A tile with the line being sung: the one thing worth a glance from the watch face.
@@ -30,6 +34,7 @@ class LyricsTileService : TileService() {
         val repository = WatchRepository.of(this)
         val track = repository.cachedTrack()
         val line = lineNow(repository)
+        val playing = repository.cachedClock()?.takeIf { it.key == track?.key }?.playing == true
         return CallbackToFutureAdapter.getFuture { completer ->
             completer.set(
                 TileBuilders.Tile.Builder()
@@ -39,7 +44,7 @@ class LyricsTileService : TileService() {
                             TimelineBuilders.TimelineEntry.Builder()
                                 .setLayout(
                                     LayoutElementBuilders.Layout.Builder()
-                                        .setRoot(layout(line, track?.title, track?.artist))
+                                        .setRoot(layout(line, track?.title, track?.artist, playing))
                                         .build(),
                                 )
                                 .build(),
@@ -71,13 +76,15 @@ class LyricsTileService : TileService() {
             "spicy-resources"
         }
 
-    private fun layout(line: String?, title: String?, artist: String?): LayoutElementBuilders.LayoutElement {
-        val open = ModifiersBuilders.Clickable.Builder()
+    private fun layout(line: String?, title: String?, artist: String?, playing: Boolean): LayoutElementBuilders.LayoutElement {
+        fun openClickable(toggle: Boolean = false) = ModifiersBuilders.Clickable.Builder()
             .setOnClick(
                 ActionBuilders.LaunchAction.Builder()
                     .setAndroidActivity(
                         ActionBuilders.AndroidActivity.Builder()
-                            .setClassName(WearActivity::class.java.name)
+                            // The toggle button launches the alias: WearActivity sees the alias as
+                            // the component and toggles play instead of just opening.
+                            .setClassName(if (toggle) TOGGLE_ALIAS else WearActivity::class.java.name)
                             .setPackageName(packageName)
                             .build(),
                     )
@@ -105,12 +112,43 @@ class LyricsTileService : TileService() {
             )
             .setMaxLines(1)
             .build()
+        val column = LayoutElementBuilders.Column.Builder()
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .setModifiers(
+                ModifiersBuilders.Modifiers.Builder()
+                    .setPadding(
+                        ModifiersBuilders.Padding.Builder()
+                            .setStart(DimensionBuilders.dp(14f))
+                            .setEnd(DimensionBuilders.dp(14f))
+                            .setTop(DimensionBuilders.dp(10f))
+                            .build(),
+                    )
+                    .build(),
+            )
+            .addContent(main)
+            .addContent(
+                LayoutElementBuilders.Spacer.Builder()
+                    .setHeight(DimensionBuilders.dp(4f))
+                    .build(),
+            )
+            .addContent(sub)
+        // Play/pause on the tile itself, only when there is a song to control: it opens the app
+        // with the toggle action.
+        if (title != null) {
+            column
+                .addContent(
+                    LayoutElementBuilders.Spacer.Builder()
+                        .setHeight(DimensionBuilders.dp(6f))
+                        .build(),
+                )
+                .addContent(playPauseButton(playing, openClickable(toggle = true)))
+        }
         return LayoutElementBuilders.Box.Builder()
             .setWidth(DimensionBuilders.expand())
             .setHeight(DimensionBuilders.expand())
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
-                    .setClickable(open)
+                    .setClickable(openClickable())
                     .setBackground(
                         ModifiersBuilders.Background.Builder()
                             .setColor(ColorBuilders.argb(0xFF000000.toInt()))
@@ -118,33 +156,35 @@ class LyricsTileService : TileService() {
                     )
                     .build(),
             )
+            .addContent(column.build())
+            .build()
+    }
+
+    /** The tile's play/pause button: a round box that opens the app's toggle alias. */
+    private fun playPauseButton(playing: Boolean, clickable: ModifiersBuilders.Clickable): LayoutElementBuilders.Box {
+        return LayoutElementBuilders.Box.Builder()
+            .setWidth(DimensionBuilders.dp(34f))
+            .setHeight(DimensionBuilders.dp(34f))
+            .setModifiers(
+                ModifiersBuilders.Modifiers.Builder()
+                    .setClickable(clickable)
+                    .setBackground(
+                        ModifiersBuilders.Background.Builder()
+                            .setColor(ColorBuilders.argb(0xFF2A2C31.toInt()))
+                            .setCorner(ModifiersBuilders.Corner.Builder().setRadius(DimensionBuilders.dp(17f)).build())
+                            .build(),
+                    )
+                    .build(),
+            )
             .addContent(
-                LayoutElementBuilders.Column.Builder()
-                    .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-                    .setModifiers(
-                        ModifiersBuilders.Modifiers.Builder()
-                            .setPadding(
-                                ModifiersBuilders.Padding.Builder()
-                                    .setStart(DimensionBuilders.dp(14f))
-                                    .setEnd(DimensionBuilders.dp(14f))
-                                    .setTop(DimensionBuilders.dp(10f))
-                                    .build(),
-                            )
-                            .build(),
-                    )
-                    .addContent(main)
-                    .addContent(
-                        LayoutElementBuilders.Spacer.Builder()
-                            .setHeight(DimensionBuilders.dp(4f))
-                            .build(),
-                    )
-                    .addContent(sub)
+                LayoutElementBuilders.Image.Builder()
+                    .setResourceId(if (playing) "action_pause" else "action_play")
+                    .setWidth(DimensionBuilders.dp(16f))
+                    .setHeight(DimensionBuilders.dp(16f))
                     .build(),
             )
             .build()
     }
-
-    /** The line being sung at the phone's last position, read on the watch's clock. */
     private fun lineNow(repository: WatchRepository): String? {
         val track = repository.cachedTrack() ?: return null
         val lyrics = repository.cachedLyrics() ?: return null
@@ -155,12 +195,24 @@ class LyricsTileService : TileService() {
         val timeline = WearTimeline(lyrics)
         val elapsed = if (clock.playing) (System.currentTimeMillis() - clock.phoneWallMs).coerceAtLeast(0L) else 0L
         val position = clock.positionMs + (elapsed * clock.speed).toLong()
-        val row = timeline.rows.getOrNull(timeline.activeIndex(position)) as? WearTimeline.Vocal ?: return null
-        return row.lead.words.joinToString(separator = "") { (if (it.attached) "" else " ") + it.text }.trim().ifEmpty { null }
+        // Lyrics with no timing have no line being sung: the tile shows the song's first line.
+        val row = if (timeline.synced) {
+            timeline.rows.getOrNull(timeline.activeIndex(position)) as? WearTimeline.Vocal
+        } else {
+            timeline.rows.filterIsInstance<WearTimeline.Vocal>().firstOrNull()
+        } ?: return null
+        // The same text the lyrics screen draws, translation included when it replaces the words.
+        val s = WearSettings.of(this)
+        return row.lead.displayText(
+            replaceTranslation = s.translationMode == TranslationMode.Replace,
+            replaceRomanization = s.romanizationMode == RomanizationMode.Replace,
+        ).ifEmpty { null }
     }
 
     companion object {
         private const val RESOURCES = "1"
+        /** The activity-alias the tile's play/pause button launches; WearActivity toggles on it. */
+        private const val TOGGLE_ALIAS = "com.tx24.spicyplayer.wear.TileToggle"
         /** Older than this and the tile won't claim to know where the song is. */
         private const val STALE_MS = 10 * 60_000L
 
