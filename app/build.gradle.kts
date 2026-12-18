@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("io.sentry.android.gradle")
 }
 
 android {
@@ -38,6 +39,12 @@ android {
         buildConfigField("String", "UMAMI_WEBSITE_ID", "\"$umamiSite\"")
         // Only release builds send; see the build types.
         buildConfigField("boolean", "USAGE_STATS", "false")
+        // Sentry error, trace and log reporting. Blank or a local build can override with SENTRY_DSN.
+        manifestPlaceholders["sentryDsn"] = localEnv("SENTRY_DSN").ifBlank {
+            "https://4dde21a2fcd0510cbb46fd2b281b10ea@o4512544192856064.ingest.de.sentry.io/4512621608829008"
+        }
+        manifestPlaceholders["sentryEnvironment"] = "production"
+        manifestPlaceholders["sentryTracesSampleRate"] = "0.1"
     }
 
     buildTypes {
@@ -46,6 +53,8 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             resValue("string", "app_name", "Spicy Lyrics Mobile Debug")
+            manifestPlaceholders["sentryEnvironment"] = "development"
+            manifestPlaceholders["sentryTracesSampleRate"] = "1.0"
         }
         getByName("release") {
             // Shrunk and optimised: Compose runs noticeably slower unoptimised (debug builds are
@@ -139,7 +148,17 @@ dependencies {
     implementation("javax.inject:javax.inject:1")
     // On-device translation with Gemini Nano, where the phone has it (AICore, Android 8+).
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta4")
+    implementation("io.sentry:sentry-android:8.69.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     testImplementation("net.sf.kxml:kxml2:2.3.0")
+}
+
+sentry {
+    org.set("ssoggytacoman")
+    projectName.set("spicy-lyrics-wearos")
+    authToken.set(System.getenv("SENTRY_AUTH_TOKEN"))
+    autoUploadProguardMapping.set(!System.getenv("SENTRY_AUTH_TOKEN").isNullOrBlank())
+    autoUploadNativeSymbols.set(false)
+    includeSourceContext.set(false)
 }
