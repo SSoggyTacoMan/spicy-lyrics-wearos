@@ -43,6 +43,21 @@
         android:supportsRtl="true"
         android:banner="@drawable/tv_banner"
         android:theme="@style/Theme.SpicyLyricsMobile">
+        <meta-data
+            android:name="io.sentry.dsn"
+            android:value="${sentryDsn}" />
+        <meta-data
+            android:name="io.sentry.environment"
+            android:value="${sentryEnvironment}" />
+        <meta-data
+            android:name="io.sentry.data-collection.user-info"
+            android:value="false" />
+        <meta-data
+            android:name="io.sentry.traces.sample-rate"
+            android:value="${sentryTracesSampleRate}" />
+        <meta-data
+            android:name="io.sentry.logs.enabled"
+            android:value="true" />
         <activity
             android:name="com.tx24.spicyplayer.LyricsActivity"
             android:launchMode="singleTask"
