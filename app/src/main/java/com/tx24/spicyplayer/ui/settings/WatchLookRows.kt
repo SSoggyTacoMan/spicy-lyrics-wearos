@@ -361,7 +361,7 @@ private fun BackgroundTiles(chosen: BackgroundStyle, player: PlayerUiState, enab
                         .border(1.dp, SpicyColors.Hairline, RoundedCornerShape(SpicyRadii.Md)),
                 ) {
                     when (style) {
-                        BackgroundStyle.Kawarp -> Box(Modifier.fillMaxSize().background(FLOWING))
+                        BackgroundStyle.Kawarp -> Canvas(Modifier.fillMaxSize()) { drawFlowing() }
                         BackgroundStyle.Cover -> cover?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                             ?: Icon(Icons.Rounded.Album, contentDescription = null, tint = SpicyColors.TextSecondary, modifier = Modifier.align(Alignment.Center).size(26.dp))
                         BackgroundStyle.Song -> Box(Modifier.fillMaxSize().background(COLOURS))
@@ -379,7 +379,17 @@ private fun BackgroundTiles(chosen: BackgroundStyle, player: PlayerUiState, enab
     }
 }
 
-private val FLOWING = Brush.sweepGradient(listOf(Color(0xFF7A3FF2), Color(0xFFE0559B), Color(0xFFF0A04B), Color(0xFF2E6FD8), Color(0xFF7A3FF2)))
+/** Soft pools of colour running into each other, as the moving background looks standing still. */
+private fun DrawScope.drawFlowing() {
+    drawRect(Color(0xFF2A1458))
+    fun pool(color: Color, x: Float, y: Float, reach: Float) = drawRect(
+        Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), Offset(size.width * x, size.height * y), size.minDimension * reach),
+    )
+    pool(Color(0xFFD9508F), 0.15f, 0.2f, 0.75f)
+    pool(Color(0xFF3F6FE0), 0.95f, 0.35f, 0.7f)
+    pool(Color(0xFFE8924A), 0.5f, 1.05f, 0.65f)
+}
+
 private val COLOURS = Brush.verticalGradient(listOf(Color(0xFF6D4BC4), Color(0xFF1D1238)))
 
 @Composable
