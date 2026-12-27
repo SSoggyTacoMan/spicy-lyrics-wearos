@@ -55,6 +55,7 @@ jobs:
           adb install -r app/build/outputs/apk/debug/app-debug.apk
           adb shell cmd notification allow_listener $P/com.tx24.spicyplayer.playback.SessionAccessService
           adb shell pm grant $P android.permission.POST_NOTIFICATIONS || true
+          adb shell settings put secure immersive_mode_confirmations confirmed
           for t in 0 1 2 3 4; do
             adb shell setprop debug.spicy.tab $t
             adb shell am force-stop $P
