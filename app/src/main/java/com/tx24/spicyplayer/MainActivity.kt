@@ -591,7 +591,7 @@ private fun LyricsApp(
         settings.startedEmpty || runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }
             .getOrNull()?.let { it.firstInstallTime == it.lastUpdateTime } == true
     }
-    val showIntro = (freshStart || settings.introReplay) && !settings.introDone
+    val showIntro = false
     val answerUsageStats: (Boolean) -> Unit = { keep ->
         settings.usageStats = keep
         settings.usageStatsAsked = true
@@ -822,9 +822,9 @@ private fun LyricsApp(
             jump = animationsRemoved,
         ),
     )
-    var showSettings by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(true) }
     // The settings pages left open, so coming back from the floating window lands on the same one.
-    var settingsPages by remember { mutableStateOf(emptyList<SettingsPage>()) }
+    var settingsPages by remember { mutableStateOf(listOf(SettingsPage.Watch)) }
     var showLyricsManager by remember { mutableStateOf(false) }
     var showQuickSettings by remember { mutableStateOf(false) }
     var quickStart by remember { mutableStateOf(QuickScreen.Main) }

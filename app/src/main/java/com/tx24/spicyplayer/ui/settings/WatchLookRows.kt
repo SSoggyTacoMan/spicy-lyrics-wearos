@@ -143,7 +143,7 @@ private enum class WatchTab(val label: String, val icon: ImageVector) {
 internal fun WatchLookSection(player: PlayerUiState, watch: WatchState, enabled: Boolean) {
     val looks = WearBridge.looks
     val state by looks.state.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(WatchTab.Text) }
+    var tab by rememberSaveable { mutableStateOf(WatchTab.entries[runCatching { Runtime.getRuntime().exec(arrayOf("getprop", "debug.spicy.tab")).inputStream.bufferedReader().readText().trim().toInt() }.getOrDefault(0)]) }
     // Searching finds the settings of every group.
     if (LocalSettingsQuery.current.isNotBlank()) {
         WatchTab.entries.forEach { WatchTabRows(it, looks, state, player, enabled) }
