@@ -119,13 +119,9 @@ class WearActivity : ComponentActivity() {
         val settings = WearSettings.of(this)
         repo.romanizationWanted = settings.romanizationMode != com.tx24.spicyplayer.wear.settings.RomanizationMode.Off
         repo.helloFlags = { helloFlags(settings) }
-        // The demo before start(): start() skips the cached song while the demo runs, so the cache
-        // (read asynchronously) can't land on top of the made-up one.
-        if (intent?.action == ACTION_DEMO) repo.startDemo(status = DemoHooks.status(intent))
-        if (intent?.action == ACTION_DEMO_STATIC) repo.startDemo(static = true)
-        if (intent?.action == ACTION_DEMO || intent?.action == ACTION_DEMO_STATIC) DemoHooks.apply(intent, settings)
+        handleDemo(intent, repo)
         repo.start()
-        // The tile's play/pause button: toggle the phone's player (or the demo) and show the app.
+        // The tile's play/pause button: toggle the live player and show the app.
         if (intent?.action == ACTION_TOGGLE_PLAY || intent?.component?.className == TILE_TOGGLE_ALIAS) {
             repo.command(com.tx24.spicyplayer.wear.proto.WearCommandType.PLAY_PAUSE)
         }
@@ -244,13 +240,33 @@ class WearActivity : ComponentActivity() {
         return true
     }
 
-    /** The demo song can be asked for again while the screen is already up (debug builds only). */
+    private fun handleDemo(intent: Intent, repo: WatchRepository) {
+        if (!BuildConfig.DEMO) return
+        val action = intent.action
+        if (intent.component?.className == "com.tx24.spicyplayer.wear.DebugDemo" &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
+            (action == ACTION_DEMO || action == ACTION_DEMO_STATIC)
+        ) {
+            repo.startDemo(static = action == ACTION_DEMO_STATIC, status = DemoHooks.status(intent))
+            DemoHooks.apply(intent, WearSettings.of(this))
+        } else if (repo.demo) {
+            repo.stop()
+            clearDemo(repo)
+            repo.start()
+            repo.askForState()
+        }
+    }
+
+    private fun clearDemo(repo: WatchRepository) {
+        DemoHooks.open.value = null
+        DemoHooks.probe.value = false
+        repo.stopDemo()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == ACTION_DEMO) repository?.startDemo()
-        if (intent.action == ACTION_DEMO_STATIC) repository?.startDemo(static = true)
-        if (intent.action == ACTION_DEMO || intent.action == ACTION_DEMO_STATIC) DemoHooks.apply(intent, WearSettings.of(this))
+        repository?.let { handleDemo(intent, it) }
         if (intent.action == ACTION_TOGGLE_PLAY || intent.component?.className == TILE_TOGGLE_ALIAS) {
             repository?.command(com.tx24.spicyplayer.wear.proto.WearCommandType.PLAY_PAUSE)
         }
@@ -266,6 +282,7 @@ class WearActivity : ComponentActivity() {
         repository?.sayBye(keepsSong = stays && shown?.source == WatchSource.PHONE)
         if (stays) OngoingSong.leave(this, track!!, clock!!)
         else OngoingSong.hide(this)
+        if (!isChangingConfigurations) repository?.takeIf { it.demo }?.let(::clearDemo)
         lessMotion.stop()
     }
 

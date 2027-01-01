@@ -20,12 +20,14 @@ android {
         versionCode = 32
         versionName = "0.20.1"
         // A made-up song for looking at the screen with no phone (see Demo.kt).
+        manifestPlaceholders["demoEnabled"] = false
         buildConfigField("boolean", "DEMO", "false")
     }
 
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["demoEnabled"] = true
             buildConfigField("boolean", "DEMO", "true")
             versionNameSuffix = "-debug"
             resValue("string", "app_name", "Spicy Lyrics Debug")
@@ -39,6 +41,7 @@ android {
         }
         create("profile") {
             initWith(getByName("release"))
+            manifestPlaceholders["demoEnabled"] = true
             buildConfigField("boolean", "DEMO", "true")
             applicationIdSuffix = ".profile"
             versionNameSuffix = "-profile"

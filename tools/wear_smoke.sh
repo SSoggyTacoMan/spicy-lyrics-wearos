@@ -12,7 +12,7 @@ SERIAL="${1:?adb serial}"
 APK="${2:?path to wear-debug.apk}"
 OUT="${3:-build/wear-smoke}"
 PKG="com.tx24.spicyplayer.next.debug"
-ACT="$PKG/com.tx24.spicyplayer.wear.WearActivity"
+ACT="$PKG/com.tx24.spicyplayer.wear.DebugDemo"
 A=(adb -s "$SERIAL")
 
 # A busy emulator now and then drops a connection ("error: closed"): try again before failing.
@@ -79,3 +79,7 @@ show settings com.tx24.spicyplayer.wear.DEMO --es open settings
 show settings-text com.tx24.spicyplayer.wear.DEMO --es open settings/Text
 show settings-controls com.tx24.spicyplayer.wear.DEMO --es open settings/Controls
 show untimed com.tx24.spicyplayer.wear.DEMO_STATIC
+
+# Return to live playback without killing the process.
+"${A[@]}" shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+  -n "$PKG/com.tx24.spicyplayer.wear.WearActivity" >/dev/null

@@ -413,7 +413,7 @@ over the whole screen with the chosen one lit.
   test the connection and see the round trip. Debug and profile builds can copy diagnostics, which are also logged
   under `SpicyWear`.
 - **About**: what's being followed and how, the credits, where the song comes from, and the reset (a second
-  tap confirms). Debug and profile builds have the demo songs here.
+  tap confirms).
 
 A row that differs from a new install has a small dot. `Settings → About` also shows the lyrics'
 timing, how long ago the phone was heard, both protocol versions and the drawing quality, and says
@@ -462,13 +462,13 @@ however long it waits. Install both halves from the same source and variant.
 
 ## Debugging
 
-`adb shell am start -a com.tx24.spicyplayer.wear.DEMO -n com.tx24.spicyplayer.next.debug/com.tx24.spicyplayer.wear.WearActivity`
+`adb shell am start -a com.tx24.spicyplayer.wear.DEMO -n com.tx24.spicyplayer.next.debug/com.tx24.spicyplayer.wear.DebugDemo`
 opens a made-up song (`Demo.kt`) in debug and profile builds, for looking at the screen with no
 phone. The demo also supplies a cover, so the background shader has something to warp, and it
 answers the transport (play/pause, seek, next, previous) itself; while the demo runs, Data Layer
-updates and the cached song don't overwrite it. `com.tx24.spicyplayer.wear.DEMO_STATIC` (or
-"Demo without timing") opens the same words with no timing, for the static lyrics page. Both are at the
-end of `Settings → About` in those builds, out of the way of the empty state.
+updates and the cached song don't overwrite it. `com.tx24.spicyplayer.wear.DEMO_STATIC` opens the same
+words without timing. Both actions require the protected DebugDemo alias in debug or profile
+builds. Leaving the app or launching it normally returns to live playback.
 
 For measuring and capturing a watch with no hand on it, the demo intent also takes extras (debug
 and profile builds only, `DemoHooks` in `WearActivity.kt`): `--ez motion false|true` sets
@@ -479,7 +479,7 @@ over the lyrics, which stays up here), `player`, `seek`, `cover`, `browse`, `sea
 
 ```sh
 adb shell am start -a com.tx24.spicyplayer.wear.DEMO --ez motion false --es open transport \
-  -n com.tx24.spicyplayer.next.profile/com.tx24.spicyplayer.wear.WearActivity
+  -n com.tx24.spicyplayer.next.profile/com.tx24.spicyplayer.wear.DebugDemo
 ```
 
 `:wear:assembleProfile` is the release code with the demo song enabled and the debug key, which

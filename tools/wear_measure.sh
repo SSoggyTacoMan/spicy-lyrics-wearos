@@ -14,7 +14,7 @@ SERIAL="${1:?adb serial of the watch}"
 SECONDS_PER_RUN="${2:-20}"
 OUT="${3:-build/wear-measure}"
 PKG="com.tx24.spicyplayer.next.profile"
-ACT="$PKG/com.tx24.spicyplayer.wear.WearActivity"
+ACT="$PKG/com.tx24.spicyplayer.wear.DebugDemo"
 APK="wear/build/outputs/apk/profile/wear-profile.apk"
 A=(adb -s "$SERIAL")
 
@@ -50,4 +50,8 @@ run transport --ez motion true --es background kawarp --es open transport
 run settings --es open settings
 python3 "$(dirname "$0")/wear_framestats.py" "$OUT"/*.gfxinfo.txt
 # Leave the watch on its defaults.
-"${A[@]}" shell am start -a com.tx24.spicyplayer.wear.DEMO --ez motion true --es background kawarp -n "$ACT" >/dev/null
+"${A[@]}" shell am start -W -a com.tx24.spicyplayer.wear.DEMO --ez motion true --es background kawarp -n "$ACT" >/dev/null
+
+# Return to live playback without killing the process.
+"${A[@]}" shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+  -n "$PKG/com.tx24.spicyplayer.wear.WearActivity" >/dev/null

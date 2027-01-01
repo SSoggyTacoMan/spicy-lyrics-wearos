@@ -277,6 +277,15 @@ internal class WatchRepository private constructor(private val context: Context)
         )
     }
 
+    /** Drop the synthetic track before the next start reads the cache and live sessions. */
+    fun stopDemo() {
+        if (!demo) return
+        demoOriginMs = 0L
+        demoPaused = false
+        clock.reset()
+        phone = State()
+    }
+
     /** Where the demo song is, whether it's playing or held. */
     private fun demoPosition(nowMs: Long): Long = if (demoPaused) {
         (demoPausedAtMs - demoOriginMs).coerceAtLeast(0L) % Demo.durationMs
