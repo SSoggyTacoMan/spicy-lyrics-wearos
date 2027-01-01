@@ -288,11 +288,6 @@ private fun ScalingLazyListScope.aboutRows(settings: WearSettings, state: WatchR
     item { CreditNote(state) }
     item { SourceNote(state) }
     item { ResetButton(settings) }
-    // Test builds: a made-up song, to see the app without a phone.
-    if (BuildConfig.DEMO) {
-        item { SpicyWideButton("Play the demo song") { repository.startDemo() } }
-        item { SpicyWideButton("Demo without timing") { repository.startDemo(static = true) } }
-    }
 }
 
 @Composable

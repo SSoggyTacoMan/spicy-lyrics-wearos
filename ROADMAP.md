@@ -1089,7 +1089,7 @@ adb install -r wear/build/outputs/apk/debug/wear-debug.apk     # over Wi-Fi debu
 
 # a demo song with no phone (debug/profile builds)
 adb shell am start -a com.tx24.spicyplayer.wear.DEMO \
-  -n com.tx24.spicyplayer.next.debug/com.tx24.spicyplayer.wear.WearActivity
+  -n com.tx24.spicyplayer.next.debug/com.tx24.spicyplayer.wear.DebugDemo
 ```
 
 **Build pairing.** The Wear Data Layer only talks between apps with the same package **and**

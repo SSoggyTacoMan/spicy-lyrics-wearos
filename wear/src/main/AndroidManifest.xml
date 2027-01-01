@@ -41,6 +41,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Only privileged tools such as adb shell may request a demo. -->
+        <activity-alias
+            android:name="com.tx24.spicyplayer.wear.DebugDemo"
+            android:enabled="${demoEnabled}"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:targetActivity="com.tx24.spicyplayer.wear.WearActivity" />
+
         <!-- The tile's play/pause button launches this alias; WearActivity sees it as the
              component and toggles play instead of only opening. -->
         <activity-alias

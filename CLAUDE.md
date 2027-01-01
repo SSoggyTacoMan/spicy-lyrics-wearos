@@ -74,7 +74,7 @@ whenever a lyric widget is placed or the watch app is open. The watch renders Bl
 runs the phone's Kawarp shader on the blurred cover, and keeps its settings in one observable
 `WearSettings` instance so changes apply without reopening the screen. `docs/wear.md` has the
 detail; the watch has a demo song in debug and profile builds
-(`am start -a com.tx24.spicyplayer.wear.DEMO`). A debug watch app only pairs with a debug phone
+(`adb shell am start -a com.tx24.spicyplayer.wear.DEMO -n com.tx24.spicyplayer.next.debug/com.tx24.spicyplayer.wear.DebugDemo`). A debug watch app only pairs with a debug phone
 app, and a locally built watch app is signed with the debug key: install both halves from the
 same variant.
 
