@@ -26,6 +26,10 @@ Requires JDK 17+ and Android SDK 37 (`sdk.dir` in git-ignored `local.properties`
 ./gradlew :wearproto:test --tests "*WearTimelineTest*"
 ./gradlew testDebugUnitTest --tests "*ScrollManagerTest*"
 
+# coverage: HTML + XML reports per module, then a printed summary (CI runs these too)
+./gradlew :core:jacocoTestReport :wearproto:jacocoTestReport :app:jacocoDebugUnitTestReport
+python3 tools/coverage_summary.py
+
 # both APKs on connected devices
 ./gradlew :app:installDebug :wear:installDebug
 

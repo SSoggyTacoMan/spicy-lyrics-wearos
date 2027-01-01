@@ -4,6 +4,16 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    jacoco
+}
+
+// `./gradlew :core:jacocoTestReport` — HTML in build/reports/jacoco/test/html, XML beside it.
+tasks.named<JacocoReport>("jacocoTestReport") {
+    dependsOn("test")
+    reports {
+        xml.required = true
+        html.required = true
+    }
 }
 
 java {
