@@ -17,6 +17,8 @@ Windows / PowerShell (use `./gradlew` from Git Bash):
 .\gradlew.bat :core:test --tests "com.tx24.spicyplayer.lyrics.spicy.parser.TtmlLyricsParserTest"
 .\gradlew.bat testDebugUnitTest --tests "*ScrollManagerTest.some test name*"
 .\gradlew.bat installDebug
+.\gradlew.bat :core:jacocoTestReport :wearproto:jacocoTestReport :app:jacocoDebugUnitTestReport   # coverage reports
+python tools/coverage_summary.py   # prints the coverage percentages from those reports
 ```
 
 - Unit tests are plain JVM JUnit4. Provider, parser, blend and clock tests live in `:core` (`:core:test`) and need no Android SDK; the rest are in `:app` (`testDebugUnitTest`), where `unitTests.isReturnDefaultValues = true` turns Android logging and clock calls into no-ops. XML parsing in tests uses kxml2.

@@ -2,6 +2,26 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("io.sentry.android.gradle")
+    jacoco
+}
+
+// Unit-test coverage for the debug variant: `./gradlew :app:jacocoDebugUnitTestReport`.
+// The jacoco plugin instruments the unit test tasks; the class dirs are AGP 9 built-in-Kotlin
+// intermediates, so re-check the includes when upgrading AGP.
+tasks.register<JacocoReport>("jacocoDebugUnitTestReport") {
+    dependsOn("testDebugUnitTest")
+    group = "verification"
+    description = "Coverage of the debug unit tests."
+    executionData.setFrom(layout.buildDirectory.file("jacoco/testDebugUnitTest.exec"))
+    classDirectories.setFrom(fileTree(layout.buildDirectory.dir("intermediates")) {
+        include("built_in_kotlinc/debug/compileDebugKotlin/classes/**")
+        include("javac/debug/compileDebugJavaWithJavac/classes/**")
+    })
+    sourceDirectories.setFrom(files("src/main/java"))
+    reports {
+        xml.required = true
+        html.required = true
+    }
 }
 
 android {
